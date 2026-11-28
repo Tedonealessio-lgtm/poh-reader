@@ -359,6 +359,8 @@ async function getPageText(pageNumber1Based) {
       if (!str) return null;
 
       const t = it.transform || [];
+
+      if (Math.abs(t[1] || 0) > 0.01 || Math.abs(t[2] || 0) > 0.01) return null; // rotated: watermark / side codes
       const x = t[4] ?? 0;
       const y = t[5] ?? 0;
 
@@ -961,8 +963,9 @@ function getSelectedVoice() {
 // ── Enhanced Voice Prompt (iOS only) ──────────────────────
 function showEnhancedVoicePrompt() {
   if (!isCapacitor) return;
-  if (localStorage.getItem("pohVoicePromptSeen")) return;
-  localStorage.setItem("pohVoicePromptSeen", "1");
+  if ((window.__pohBestVoiceQuality || 0) >= 3) return;
+  if (localStorage.getItem("pohVoicePromptSeen2")) return;
+  localStorage.setItem("pohVoicePromptSeen2", "1");
 
   const banner = document.createElement("div");
   banner.id = "voiceBanner";
@@ -980,8 +983,7 @@ function showEnhancedVoicePrompt() {
           Get a better voice
         </div>
         <div style="color:#9aa4b2;font-size:12px;margin-top:3px;line-height:1.4;">
-          Download <b style="color:#e9edf3;">Daniel (Enhanced)</b> in iOS Settings
-          for a much more natural reading voice.
+          Download a <b style="color:#e9edf3;">Premium</b> voice, e.g. <b style="color:#e9edf3;">Ava (Premium)</b>: Settings › Accessibility › Spoken Content › Voices › English. POH Reader uses it automatically.
         </div>
         <div style="display:flex;gap:8px;margin-top:10px;">
           <button onclick="
@@ -1113,6 +1115,111 @@ function makeTextKey(text) {
   return `${s.length}:${s.slice(0, 40)}:${s.slice(-40)}`;
 }
 
+// ── POH Reader 1.1.6 · speech polish + best native voice ──────────────
+let nativeVoiceCache = null;
+async function pickNativeVoice(lang) {
+  if (!NativeTTS || !NativeTTS.getSupportedVoices) return null;
+  try {
+    if (!nativeVoiceCache) {
+      const res = await NativeTTS.getSupportedVoices();
+      nativeVoiceCache = (res && res.voices) || [];
+    }
+    const l = String(lang || "en").toLowerCase();
+    let best = null, bestScore = -1;
+    nativeVoiceCache.forEach((v, i) => {
+      const vl = String(v.lang || "").toLowerCase();
+      if (!vl.startsWith(l)) return;
+      const id = String(v.voiceURI || v.identifier || v.name || "").toLowerCase();
+      if (id.includes("eloquence") || id.includes("speech.synthesis")) return; // novelty voices
+      const q = id.includes("premium") ? 3 : id.includes("enhanced") ? 2 : 1;
+      const score = q * 10 + (vl === "en-us" || vl === "en-gb" ? 1 : 0);
+      if (score > bestScore) { bestScore = score; best = { index: i, lang: v.lang, quality: q, name: v.name }; }
+    });
+    window.__pohBestVoiceQuality = best ? best.quality : 0;
+    // only override the system voice when we found an Enhanced or Premium one
+    return best && best.quality >= 2 ? best : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function polishForSpeech(input) {
+  let s = String(input || "");
+  // watermarks, side document codes, running headers and footers
+  s = s
+    .replace(/FOR\s+(?:TRAINING\s+AND\s+)?FAMILIARI[SZ]ATION\s+PURPOSES(?:\s+ONLY)?/gi, " ")
+    .replace(/\bFAMILIARI[SZ]ATION\s+PURPOSES(?:\s+ONLY)?/gi, " ")
+    .replace(/\b\d{1,3}-[A-Z]-[A-Z0-9]{2,4}(?:-[0-9A-Z]{2,6}){3,}\b/g, " ")
+    .replace(/Pilot['’]s\s+(?:Operating|Information)\s+(?:Handbook|Manual)/gi, " ")
+    .replace(/\bIssue(?:d)?(?:\s+date)?:?\s+[A-Z][a-z]{2,9}\.?\s+\d{1,2},?\s+\d{4}/g, " ")
+    .replace(/\bRevision\s+\d+:?\s+[A-Z][a-z]{2,9}\.?\s+\d{1,2},?\s+\d{4}/g, " ")
+    .replace(/\bReport\s+No:?\s*\d+/gi, " ")
+    .replace(/\bPage\s+\d+[A-Z]?(?:-\d+){1,3}\b/g, " ")
+    .replace(/\bINTENTIONALLY\s+(?:LEFT\s+)?BLANK\b/gi, " ")
+    .replace(/\bSECTION\s+\d+[A-Z]?(?:-\d+)?\s+(?:[A-Z]{2,}\s+){1,6}(?:PC-12\/47E)?/g, " ");
+  // running header at the very top: "Section 7 - Airplane and Systems Description Flight Controls"
+  s = s.replace(/^\s*Section\s+\d+[A-Z]?\s*[-–—]\s*[^.]{0,90}?(?=\s\d+[A-Z]?-\d)/, " ");
+  s = s.replace(/\s+/g, " ").trim();
+
+  // headings: "7-3-1 General The flight…" → "7-3-1 General. The flight…"
+  const w = s.split(" ");
+  const isSec = t => /^\d+[A-Z]?(?:-\d+){1,3}$/.test(t);
+  const isCap = t => /^[A-Z][A-Za-z/&()'’-]*$/.test(t);
+  for (let i = 0; i < w.length; i++) {
+    if (!isSec(w[i])) continue;
+    let j = i + 1;
+    while (j < w.length && isCap(w[j]) && (j + 1 >= w.length || isCap(w[j + 1]) || isSec(w[j + 1]))) j++;
+    if (j > i + 1 && !/[.:;,!?]$/.test(w[j - 1])) w[j - 1] += ".";
+  }
+  s = w.join(" ");
+
+  // numbers and abbreviations
+  s = s
+    .replace(/\bFigs?\.\s*/g, "Figure ")
+    .replace(/\b(\d+[A-Z]?)-(\d+)-(\d+)(?:-(\d+))?\b/g, (m, a, b, c, d) => [a, b, c, d].filter(Boolean).join(" "))
+    .replace(/\b(Figure|Table|Section|Chapter|Paragraph|figure|table|section|chapter|paragraph|to|see|See)\s+(\d+[A-Z]?)-(\d+)\b/g, "$1 $2 $3")
+    .replace(/^(\d+[A-Z]?)-(\d+)\b/, "$1 $2")
+    .replace(/([.:]\s)(\d+[A-Z]?)-(\d+)\b(?=\s[A-Z])/g, "$1$2 $3");
+  const SAY = [
+    [/\bNg\b/g, "N G"], [/\bNp\b/g, "N P"], [/\bNf\b/g, "N F"], [/\bpsi\b/gi, "P S I"],
+    [/\bKIAS\b/g, "knots indicated"], [/\bKCAS\b/g, "knots calibrated"], [/\bkts\b/gi, "knots"],
+    [/(\d)\s*°\s*C\b/g, "$1 degrees Celsius"], [/(\d)\s*°\s*F\b/g, "$1 degrees Fahrenheit"], [/(\d)\s*°/g, "$1 degrees"],
+    [/\blb\/h\b/gi, "pounds per hour"], [/(\d)\s*lbs?\b/g, "$1 pounds"], [/(\d)\s*ft\b/g, "$1 feet"],
+    [/\bPOH\b/g, "P O H"], [/\bAFM\b/g, "A F M"], [/\bQRH\b/g, "Q R H"], [/\bCAS\b/g, "C A S"],
+    [/\bITT\b/g, "I T T"], [/\bPCL\b/g, "P C L"], [/\bMFD\b/g, "M F D"], [/\bPFD\b/g, "P F D"],
+    [/\bEPS\b/g, "E P S"], [/\bCB\b/g, "circuit breaker"], [/\bCBs\b/g, "circuit breakers"]
+  ];
+  SAY.forEach(([rx, to]) => { s = s.replace(rx, to); });
+  s = s.replace(/\b([A-Z][a-z]{2,}) \1\b/g, "$1"); // "Trim Trim" (link text extracted twice)
+  return s.replace(/\s+/g, " ").trim();
+}
+
+// Split into sentences, then pack them into utterances; never cut a sentence in the middle.
+function speechChunks(text, maxLen = 260) {
+  const t = String(text || "");
+  const sentences = [];
+  let start = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if ((c === "." || c === "!" || c === "?" || c === ";") && t[i + 1] === " " && /[A-Z0-9"“(]/.test(t[i + 2] || "")) {
+      sentences.push(t.slice(start, i + 1).trim());
+      start = i + 2;
+    }
+  }
+  if (start < t.length) sentences.push(t.slice(start).trim());
+  const out = [];
+  let cur = "";
+  for (const p of sentences) {
+    if (!p) continue;
+    if (cur && /^\d+[A-Z]? \d+/.test(p)) { out.push(cur); cur = ""; } // new heading → new utterance (pause)
+    if (p.length > maxLen) { if (cur) { out.push(cur); cur = ""; } out.push(...chunkText(p, maxLen)); continue; }
+    if (cur && cur.length + 1 + p.length > maxLen) { out.push(cur); cur = p; }
+    else cur = cur ? cur + " " + p : p;
+  }
+  if (cur) out.push(cur);
+  return out.filter(Boolean);
+}
+
 function chunkText(text, maxLen = 220) {
   const s = String(text || "").trim();
   if (!s) return [];
@@ -1142,7 +1249,7 @@ async function speakChunked(text, { page, label } = {}, { resume = false } = {})
   ttsUserStopped = false;   // ✅ RESET USER-STOP FLAG (CRITICAL)
   const myRunId = ++ttsRunId;
 
-  const cleaned = String(text || "").trim();
+  const cleaned = polishForSpeech(String(text || "").trim());
   if (!cleaned) return;
 
   const key = makeTextKey(cleaned);
@@ -1153,10 +1260,12 @@ async function speakChunked(text, { page, label } = {}, { resume = false } = {})
   }
 
   const remaining = cleaned.slice(offset);
-  const chunks = chunkText(remaining, 220);
+  const chunks = speechChunks(remaining);
   if (!chunks.length) return;
 
   ttsSpeaking = true;
+  const nvLang = guessLang(cleaned);
+  const nv = NativeTTS ? await pickNativeVoice(nvLang) : null;
   showEnhancedVoicePrompt();
   lastReadProgress = { page, key, offset, label, started: false };
   refreshResumeBtn();
@@ -1225,10 +1334,12 @@ async function speakChunked(text, { page, label } = {}, { resume = false } = {})
     if (NativeTTS) {
       NativeTTS.speak({
         text: chunk,
-        lang: guessLang(chunk) === "de" ? "de-DE" : "en-GB",
+        lang: (nv && guessLang(chunk) === nvLang) ? nv.lang : (guessLang(chunk) === "de" ? "de-DE" : "en-GB"),
+        ...((nv && guessLang(chunk) === nvLang) ? { voice: nv.index } : {}),
         rate: Number.isFinite(rate) ? rate * 0.92 : 0.92,
-        pitch: 0.88,
+        pitch: 1.0,
         volume: 1.0,
+        category: "playback",
       }).then(() => {
         if (ttsWasCancelled) {
           ttsWasCancelled = false;
@@ -1446,6 +1557,7 @@ async function loadPdfFromBytes(bytes) {
   const task = pdfjsLib.getDocument({
     data,
     standardFontDataUrl: "./standard_fonts/",
+    wasmUrl: "./wasm/",
   });
 
   pdfDoc = await task.promise;
