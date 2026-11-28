@@ -189,6 +189,13 @@ footer b { color: var(--ink); }
 .hit { fill: transparent; cursor: pointer; }
 .sw-g:focus { outline: none; }
 .sw-g:focus-visible .hit { stroke: #86B7E2; stroke-width: 2; }
+.fuelw { background: #000; border-radius: 8px; padding: 8px 12px 10px; margin-top: 10px; color: #C9D0D6; font: 500 12px Arial, "Helvetica Neue", sans-serif; }
+.fuelw .hd { font: 600 10.5px var(--font-mono); color: #59636D; letter-spacing: .08em; margin-bottom: 6px; }
+.fuelw .row2 { display: flex; justify-content: space-around; align-items: center; gap: 10px; }
+.fuelw .pp { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 70px; }
+.fuelw .pc { font: 700 14px Arial, "Helvetica Neue", sans-serif; padding: 2px 8px; border-radius: 2px; color: #2A2E32; border: 1px solid #2A2E32; }
+.fuelw .pc.on { background: #22D36B; color: #000; border-color: #22D36B; }
+.fuelw .by { margin-top: 6px; text-align: center; color: #8E969D; font-size: 12px; min-height: 15px; }
 .ovctl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 /* checklist */
@@ -250,6 +257,10 @@ footer b { color: var(--ink); }
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h2 style="margin:0">Overhead · engine</h2>
           <div class="speed" role="group" aria-label="Simulation speed"><span>Time</span><button type="button" data-sp="1">×1</button><button type="button" data-sp="2">×2</button><button type="button" data-sp="4">×4</button></div></div>
         <svg id="ovh" viewBox="0 0 520 190" role="group" aria-label="Overhead panel: fuel pumps and engine section"></svg>
+        <div class="fuelw" aria-live="polite"><div class="hd">MFD · FUEL WINDOW</div>
+          <div class="row2"><div class="pp"><span>LH</span><span class="pc" id="pc-l">PUMP</span></div><div class="pp"><span>RH</span><span class="pc" id="pc-r">PUMP</span></div></div>
+          <div class="by" id="pump-by"></div></div>
+        <p class="cap">FUEL PUMPS (7-12): <b>AUTO</b> is the normal setting. The boost pump then runs only when the EPECS asks for it (engine start and relight, wet motoring, low fuel pressure) or when the FCMU balances the tanks (imbalance above 68 lb, after a 1-minute delay, only with the Engine switch out of OFF). <b>ON</b> runs the pump continuously, and neither the FCMU nor the EPECS can switch it off. Use ON for manual fuel balancing if the automatic system fails: ON on the heavier side until balanced, then back to AUTO.</p>
         <div class="ovctl">
           <button class="btn" id="b-ext" type="button">EXT PWR: OFF</button>
           <button class="btn warn" id="b-cb" type="button" hidden>STARTER CB (LL1): IN</button>
@@ -285,7 +296,7 @@ footer b { color: var(--ink); }
   </div>
 
   <footer>
-    <b>Study aid only.</b> Built from the PC-12/47E Pilot's Operating Handbook (familiarization copy, Report 02406): 4-5-01 Engine Start, 7-10-7 Starting, 7-10-8 Ignition, 7-10-12 Engine Indications (Tables 7-10-1 and 7-10-2), 2-4-4 Engine Operating Limits, 2-4-8 Starter, 3A-9-01 Dry Motoring Run and 3-6-08 Starter Engaged. Limits, thresholds, colours and times (13 s, 30 s, 80 s, 945 °C, 64.5 %) are from the POH. Engine Np: amber in the 350–900 rpm band on the ground, red after 15 s (Table 7-10-2); this model does not show the amber caution while the propeller accelerates during the start sequence. How fast Ng, ITT, oil pressure, Np and fuel flow change during the start, and the idle values of ITT, torque, oil pressure and fuel flow, are schematic. Always use the official POH/AFM. The pilot in command is solely responsible for aircraft operation.
+    <b>Study aid only.</b> Built from the PC-12/47E Pilot's Operating Handbook (familiarization copy, Report 02406): 4-5-01 Engine Start, 7-10-7 Starting, 7-10-8 Ignition, 7-10-12 Engine Indications (Tables 7-10-1 and 7-10-2), 2-4-4 Engine Operating Limits, 2-4-8 Starter, 3A-9-01 Dry Motoring Run and 3-6-08 Starter Engaged. Limits, thresholds, colours and times (13 s, 30 s, 80 s, 945 °C, 64.5 %) are from the POH. Engine Np: amber in the 350–900 rpm band on the ground, red after 15 s (Table 7-10-2); this model does not show the amber caution while the propeller accelerates during the start sequence. In AUTO the model stops the boost pumps once the start is complete; the POH says the EPECS commands them for the start but not exactly when it stops. How fast Ng, ITT, oil pressure, Np and fuel flow change during the start, and the idle values of ITT, torque, oil pressure and fuel flow, are schematic. Always use the official POH/AFM. The pilot in command is solely responsible for aircraft operation.
   </footer>
 </div>
 
@@ -337,6 +348,15 @@ footer b { color: var(--ink); }
   // ---------- simulation ----------
   const approach = (v, target, rate, dt) => v + Math.sign(target - v) * Math.min(Math.abs(target - v), rate * dt);
   const ease = (v, target, tau, dt) => v + (target - v) * (1 - Math.exp(-dt / tau));
+  // FUEL PUMPS (7-12): ON = runs continuously, nobody can override it.
+  // AUTO = EPECS (start / relight / wet motoring / low fuel pressure) or FCMU (balancing), only with the Engine switch out of OFF.
+  // During an automatic abort the EPECS commands the boost pumps OFF (7-10-7.1).
+  function pumps() {
+    const power = S.bat || S.ext;
+    P.epPump = S.eng === "RUN" && !P.complete && (P.phase === "off" || P.phase === "crank" || P.phase === "lit");
+    P.pumpL = power && (S.pl === "ON" || P.epPump);
+    P.pumpR = power && (S.pr === "ON" || P.epPump);
+  }
   const fault = () => sc.fault;
 
   function seqEnd(kind) {
@@ -432,12 +452,13 @@ footer b { color: var(--ink); }
     P.peakItt = Math.max(P.peakItt, P.itt);
 
     // other parameters (schematic)
-    P.oilP = ease(P.oilP, Math.min(16 + P.ng * 1.0, P.ng * 5), 0.45, dt);
+    P.oilP = ease(P.oilP, P.ng > 4 ? Math.min(117, 22 + P.ng * 1.48) : P.ng * 6, 0.9, dt);
+    pumps();
     const npT = P.oilP > 35 && (P.fuel || P.phase === "idle") ? Math.max(0, (P.ng - 20) / (IDLE_NG - 20)) * NP_IDLE : 0;
     P.np = ease(P.np, npT, P.phase === "idle" ? 1.5 : 2.2, dt);
     P.ff = ease(P.ff, P.fuel ? (P.lit ? ((f === "hot" || f === "hotman") ? 230 : 95 + P.ng * 0.8) : 70) : 0, 0.8, dt);
     P.tq = ease(P.tq, P.lit || P.phase === "idle" ? Math.max(0, (P.ng - 40) / 24.5) * 1.6 : 0, 1.5, dt);
-    if (P.phase === "idle") P.oilT = Math.min(60, P.oilT + 0.04 * dt);
+    if (P.lit || P.phase === "idle") P.oilT = ease(P.oilT, 55, 45, dt); // schematic warm-up into the green
 
     // timers for limits
     const inStart = P.phase === "crank" || P.phase === "lit" || P.phase === "dry";
@@ -540,7 +561,7 @@ footer b { color: var(--ink); }
     h += `<text class="g-lab" x="249" y="142" text-anchor="middle">OIL</text>`;
     h += vbar({ x: 212, y0: 100, y1: 176, min: 0, max: 120, val: P.oilT, lvl: 0, side: -1,
       segs: [[15, 105, C.green]], marks: [[110, C.red], [105, C.amber], [15, C.amber]] });
-    h += vbar({ x: 286, y0: 100, y1: 176, min: 50, max: 150, val: P.oilP, lvl: 0, side: 1,
+    h += vbar({ x: 286, y0: 100, y1: 176, min: 0, max: 150, val: P.oilP, lvl: 0, side: 1,
       segs: [[90, 135, C.green]], marks: [[135, C.red], [90, C.amber], [60, C.red]] });
     h += `<text class="g-big" x="226" y="206" text-anchor="end">${Math.round(P.oilT)}</text><text class="g-big" x="306" y="206" text-anchor="end">${Math.round(P.oilP)}</text>`;
     h += `<text class="g-small" x="212" y="222" text-anchor="middle">T °C</text><text class="g-small" x="286" y="222" text-anchor="middle">P PSI</text>`;
@@ -638,7 +659,7 @@ footer b { color: var(--ink); }
   function steps() {
     const lit = P.lit || P.complete || P.ng > 20 && P.phase !== "dry";
     const started = P.startStamp > 0 || P.phase !== "off";
-    const pumpsOk = S.eng === "RUN" || P.complete;
+    const pumpsOk = (P.pumpL && P.pumpR) || P.complete || (started && P.phase !== "off");
     const L = [
       ["4", "Engine switch", "RUN", S.eng === "RUN" || P.complete],
       ["5", "Fuel window", "2 green PUMP", pumpsOk],
@@ -652,7 +673,7 @@ footer b { color: var(--ink); }
     L.push(["11", "Ng", "STABLE at 64.5 %", P.complete]);
     if (f === "hungman") L.push(["12", "Ng below 50 %, no auto abort: STARTER", "PUSH momentarily", P.step12, "cond"]);
     L.push(["13", "Starter sequence", "COMPLETED", P.complete && !P.starter]);
-    L.push(["14", "Engine instruments", "STABLE in green", P.complete && P.phase === "idle" && P.oilP >= 60]);
+    L.push(["14", "Engine instruments", "STABLE in green", P.complete && P.phase === "idle" && P.oilP >= 90]);
     if (S.ext) L.push(["17", "External Power Unit", "Disconnect", P.complete && !S.ext]);
     if (f === "stuck") {
       L.push(["3-6-08", "Starter Engaged: Engine switch", "OFF", P.complete && S.eng === "OFF", "cond"]);
@@ -675,7 +696,8 @@ footer b { color: var(--ink); }
     }
     else if (P.phase === "dry") {
       const why = { hot: "EPECS automatic abort: ITT starting limit expected to be exceeded (abort at 945 °C).", hung: "EPECS automatic abort: hung start detected.", nolight: "EPECS automatic abort: no light-off within 13 s of fuel ON.", manual: "Start aborted by pushing STARTER." }[P.abortWhy] || "";
-      t = `${why} Ignition and boost pumps OFF, dry motoring ${Math.max(0, 30 - P.dryT).toFixed(0)} s to go. Engine switch OFF would stop it.`; cls = P.abortWhy === "manual" ? "" : "bad";
+      const on = [S.pl === "ON" && "LH", S.pr === "ON" && "RH"].filter(Boolean).join(" + ");
+      t = `${why} Ignition and boost pumps OFF${on ? ` (except ${on}: switch at ON, the EPECS cannot turn it off)` : ""}, dry motoring ${Math.max(0, 30 - P.dryT).toFixed(0)} s to go. Engine switch OFF would stop it.`; cls = P.abortWhy === "manual" ? "" : "bad";
     }
     else if (P.phase === "idle") {
       if (fault() === "stuck" && P.starter) { t = "Ground idle, but the starter is still engaged: Starter Engaged. Follow 3-6-08: Engine switch OFF, then pull the STARTER circuit breaker."; cls = "bad"; }
@@ -719,7 +741,13 @@ footer b { color: var(--ink); }
     $("cas").innerHTML = out.length ? out.map(([c, t]) => `<li class="${c}">${t}</li>`).join("") : `<li class="n">No engine messages</li>`;
     $("clock").textContent = P.phase === "off" && !P.complete ? "engine off" : `start t ${P.t.toFixed(1)} s`;
     if (full) drawOvh(); else syncOvh();
-    drawPwr(); steps(); message(lv); limits();
+    pumps(); drawPwr(); steps(); message(lv); limits();
+    $("pc-l").className = "pc" + (P.pumpL ? " on" : ""); $("pc-r").className = "pc" + (P.pumpR ? " on" : "");
+    const who = [];
+    if (S.pl === "ON" || S.pr === "ON") who.push(`${[S.pl === "ON" && "LH", S.pr === "ON" && "RH"].filter(Boolean).join(" + ")} switch ON: continuous`);
+    if (P.epPump) who.push("AUTO: EPECS for the engine start");
+    if (!who.length) who.push(S.eng === "RUN" ? "AUTO: pumps not needed now (engine-driven pump feeds the engine)" : "AUTO: no automatic pump with the Engine switch OFF");
+    $("pump-by").textContent = who.join(" · ");
     const e = $("b-ext"); e.textContent = `EXT PWR: ${S.ext ? "CONNECTED · ON" : "OFF"}`; e.dataset.on = String(S.ext); e.setAttribute("aria-pressed", String(S.ext));
     const cb = $("b-cb"); cb.hidden = fault() !== "stuck"; cb.textContent = `STARTER CB (LL1): ${S.cb ? "IN" : "PULLED"}`; cb.dataset.on = String(!S.cb);
     SCEN.forEach(s => $("sc-" + s.id).setAttribute("aria-pressed", String(s === sc)));
