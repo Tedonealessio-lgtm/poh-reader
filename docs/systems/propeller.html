@@ -1,0 +1,805 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PC-12 NGX Propeller</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (q.has("app")) document.documentElement.classList.add("in-app");
+})();
+</script>
+<style>
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/barlow-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+
+/* POH Reader in-app mode (?app=1) */
+.in-app header { display: none; }
+.in-app .wrap { padding-top: 12px; }
+
+/* Layout: same family as Electrical and Trim. Scenario strip; hero = what you see
+   (front view of the 5-blade prop + blade section); then the pitch mechanism cutaway,
+   the PCL quadrant and the indications. */
+:root {
+  --bg: #E7EAED; --panel: #F6F7F8; --panel-2: #EEF1F3; --ink: #1A2026; --muted: #5B6570;
+  --rule: #CDD3D9; --off: #B4BBC2; --off-fill: #E3E6E9;
+  --gen: #1E8556; --gen-fill: #DDF0E6; --bat: #B9790C; --bat-fill: #F8EBCF;
+  --eps: #C2412B; --eps-fill: #F7DDD7; --accent: #2A5B84;
+  --blade: #2B3138; --blade-2: #59636D; --spinner: #C9D0D6; --metal: #9AA5AF; --sky: #DCE6EE;
+  --oil: #C9891A; --oil-fill: #EFD39C; --spring: #4C6E91;
+  --mfd: #0A0D10; --mfd-white: #E6EBEF; --mfd-green: #39D98A; --mfd-amber: #F2B33D; --mfd-red: #FF5A4A;
+  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161A; --panel: #192026; --panel-2: #1E262D; --ink: #E3E8EC; --muted: #8D98A2;
+    --rule: #2C353D; --off: #3E4851; --off-fill: #20282F;
+    --gen: #3DC48A; --gen-fill: #163428; --bat: #F0A830; --bat-fill: #3A2D12;
+    --eps: #F2674F; --eps-fill: #3D1E19; --accent: #86B7E2;
+    --blade: #C9D1D8; --blade-2: #8C97A1; --spinner: #48525B; --metal: #6C7884; --sky: #1A242C;
+    --oil: #F0A830; --oil-fill: #4A3714; --spring: #86B7E2;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161A; --panel: #192026; --panel-2: #1E262D; --ink: #E3E8EC; --muted: #8D98A2;
+  --rule: #2C353D; --off: #3E4851; --off-fill: #20282F;
+  --gen: #3DC48A; --gen-fill: #163428; --bat: #F0A830; --bat-fill: #3A2D12;
+  --eps: #F2674F; --eps-fill: #3D1E19; --accent: #86B7E2;
+  --blade: #C9D1D8; --blade-2: #8C97A1; --spinner: #48525B; --metal: #6C7884; --sky: #1A242C;
+  --oil: #F0A830; --oil-fill: #4A3714; --spring: #86B7E2;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; flex-direction: column; gap: 2px; }
+.eyebrow { font-family: var(--font-display); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; color: var(--muted); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 6vw, 42px); line-height: 1.05; margin: 0; letter-spacing: .01em; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 62ch; }
+.scen-wrap { overflow-x: auto; margin-inline: -4px; padding: 2px 4px 6px; }
+.scen { display: flex; gap: 8px; width: max-content; }
+.chip { font: 600 14px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 14px; border-radius: 6px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip .tag { font-size: 11px; color: var(--bat); margin-left: 6px; }
+.chip[aria-pressed="true"] .tag { color: var(--mfd-amber); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 900px) { .main { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (max-width: 899px) { .main { display: flex; flex-direction: column; } .col { display: contents; } .o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6} }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 14px; min-width: 0; }
+.card h2, .mfd h2 { font: 700 15px/1.2 var(--font-display); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 10px; color: var(--muted); }
+svg { display: block; width: 100%; height: auto; }
+.cap { font-size: 13px; color: var(--muted); margin: 8px 2px 0; }
+
+/* hero */
+.hero-state { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; margin-bottom: 6px; }
+.hero-state .big { font: 700 26px/1 var(--font-display); letter-spacing: .03em; }
+.hero-state .ang { font: 600 15px var(--font-mono); color: var(--muted); }
+.sky { fill: var(--sky); }
+.blade { fill: var(--blade); }
+.blade.rev { fill: var(--blade-2); }
+.spin { fill: var(--spinner); stroke: var(--metal); stroke-width: 1; }
+.disc { fill: none; stroke: var(--metal); stroke-width: .8; stroke-dasharray: 2 4; opacity: .7; }
+.lab { font: 600 9px var(--font-display); letter-spacing: .1em; fill: var(--muted); }
+.lab-b { font: 700 11px var(--font-display); letter-spacing: .06em; fill: var(--ink); }
+.ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.foil { fill: var(--blade); }
+.arr { stroke-width: 3; stroke-linecap: round; fill: none; }
+.arr-g { stroke: var(--gen); } .arr-r { stroke: var(--eps); } .arr-m { stroke: var(--muted); }
+.head-g { fill: var(--gen); } .head-r { fill: var(--eps); } .head-m { fill: var(--muted); }
+.angarc { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.angtxt { font: 600 10px var(--font-mono); fill: var(--accent); }
+
+/* mechanism */
+.wall { fill: var(--metal); }
+.cyl { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+.oil { fill: var(--oil-fill); stroke: none; }
+.piston { fill: var(--blade-2); stroke: var(--ink); stroke-width: 1; }
+.rod { stroke: var(--ink); stroke-width: 3; }
+.spr { fill: none; stroke: var(--spring); stroke-width: 1.8; }
+.root { fill: var(--spinner); stroke: var(--ink); stroke-width: 1.2; }
+.cw { fill: var(--ink); }
+.force-oil { stroke: var(--oil); } .force-spr { stroke: var(--spring); }
+.fh-oil { fill: var(--oil); } .fh-spr { fill: var(--spring); }
+.ftxt { font: 700 9.5px var(--font-display); letter-spacing: .06em; }
+.ftxt.oilc { fill: var(--oil); } .ftxt.sprc { fill: var(--spring); }
+
+/* indications */
+.mfd { background: var(--mfd); border-radius: 10px; padding: 12px 14px; border: 1px solid #000; color: var(--mfd-white); }
+.mfd h2 { color: #7C8791; }
+.readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ro { border: 1px solid #1d252c; border-radius: 6px; padding: 6px 8px; }
+.ro span { display: block; font: 600 10.5px var(--font-mono); color: #7C8791; letter-spacing: .04em; }
+.ro b { font: 600 20px/1.2 var(--font-mono); color: var(--mfd-green); font-variant-numeric: tabular-nums; }
+.ro b.w { color: var(--mfd-white); } .ro b.a { color: var(--mfd-amber); }
+.cas { margin-top: 10px; border-top: 1px solid #1d252c; padding-top: 8px; }
+.cas ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cas li { font: 600 14.5px/1.35 var(--font-mono); letter-spacing: .03em; }
+.cas .w { color: var(--mfd-red); } .cas .c { color: var(--mfd-amber); } .cas .n { color: #6E7A84; font-weight: 500; }
+.cas .aural { color: var(--mfd-white); font-weight: 500; font-size: 13px; }
+
+/* PCL */
+.pcl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.track { position: relative; padding: 8px 0 26px; }
+.track input[type=range] { width: 100%; accent-color: var(--ink); height: 30px; }
+.ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; font: 600 11px var(--font-display); letter-spacing: .06em; color: var(--muted); }
+.ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.1; }
+.ticks span::before { content: ""; display: block; width: 1px; height: 6px; background: var(--muted); margin: 0 auto 2px; }
+.ticks .det { color: var(--ink); }
+.zone { display: flex; height: 6px; border-radius: 3px; overflow: hidden; }
+.zone i { display: block; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: 600 13px var(--font-mono); padding: 10px 12px; border-radius: 6px; cursor: pointer; border: 1px solid var(--rule); background: var(--panel-2); color: var(--ink); flex: 1 1 auto; }
+.btn[data-on="true"] { border-color: var(--gen); color: var(--gen); }
+.btn.warn[data-on="true"] { border-color: var(--eps); color: var(--eps); background: var(--eps-fill); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.hint { font-size: 12.5px; color: var(--muted); margin: 0; }
+.banner { display: none; background: var(--eps-fill); border: 1px solid var(--eps); color: var(--ink); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; }
+.banner.on { display: block; }
+.banner b { color: var(--eps); font-family: var(--font-display); letter-spacing: .08em; }
+
+.what p { margin: 0 0 10px; max-width: 65ch; }
+.flag { background: var(--bat-fill); border: 1px solid var(--bat); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; margin-bottom: 10px; }
+.flag b { color: var(--bat); font-family: var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+.refs { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.refs b { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+.key { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 4px 12px; font-size: 14px; margin-top: 6px; }
+.key dt { font: 700 12px/1.6 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.key dd { margin: 0; }
+footer { font-size: 12.5px; color: var(--muted); max-width: 75ch; }
+footer b { color: var(--ink); }
+
+/* v5: realistic prop picture + feather inhibit exercise */
+:root {
+  --sky-top: #B7D0E6; --sky-bot: #EAF1F7; --cowl: #F3F5F7; --cowl-2: #D5DBE0; --cowl-line: #9EA8B1;
+  --inlet: #23282E; --le: #C3C9CF; --bl-1: #444C55; --bl-2: #14181C; --bl-edge: rgba(0,0,0,.35);
+  --sp-1: #FFFFFF; --sp-2: #E3E7EA; --sp-3: #9DA6AE; --blur: #1A1E22;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sky-top: #0C1722; --sky-bot: #1B2A37; --cowl: #B9C0C6; --cowl-2: #87919A; --cowl-line: #5E6973;
+    --inlet: #07090B; --le: #DCE1E5; --bl-1: #3A424A; --bl-2: #0F1215; --bl-edge: rgba(255,255,255,.28);
+    --sp-1: #E4E8EB; --sp-2: #AEB6BD; --sp-3: #5D6770; --blur: #000;
+  }
+}
+:root[data-theme="dark"] {
+  --sky-top: #0C1722; --sky-bot: #1B2A37; --cowl: #B9C0C6; --cowl-2: #87919A; --cowl-line: #5E6973;
+  --inlet: #07090B; --le: #DCE1E5; --bl-1: #3A424A; --bl-2: #0F1215; --bl-edge: rgba(255,255,255,.28);
+  --sp-1: #E4E8EB; --sp-2: #AEB6BD; --sp-3: #5D6770; --blur: #000;
+}
+@media (max-width: 899px) { .o7{order:7} }
+.cowl { fill: url(#gCowl); stroke: var(--cowl-line); stroke-width: 1; }
+.cowl-l { fill: none; stroke: var(--cowl-line); stroke-width: .8; }
+.inlet { fill: var(--inlet); }
+.bl { fill: url(#gBlade); stroke: var(--bl-edge); stroke-width: .7; }
+.bls { fill: url(#gBladeS); stroke: var(--bl-edge); stroke-width: .7; }
+.le { fill: none; stroke: var(--le); stroke-width: 1.6; stroke-linecap: round; opacity: .8; }
+.tipst { fill: #C2392F; }
+.blur { fill: var(--blur); }
+.hl { fill: #fff; opacity: .55; }
+.lab-h { font: 700 10.5px var(--font-display); letter-spacing: .12em; fill: var(--ink); }
+.lab-s { font: 600 10px var(--font-display); letter-spacing: .08em; fill: var(--muted); }
+.cap b { color: var(--ink); font-weight: 600; }
+
+/* blade section card */
+.sect { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: center; }
+@media (min-width: 560px) { .sect { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); } }
+#sect { max-width: 300px; margin: 0 auto; }
+
+/* shutdown / feather inhibit */
+.sd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.sdsw { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.sdlab { font: 700 11.5px var(--font-display); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+.sdsub { font-size: 11.5px; color: var(--muted); line-height: 1.25; }
+.eswitch { width: 74px; height: 96px; border-radius: 10px; border: 1px solid #000; background: #24292E; position: relative; cursor: pointer; padding: 0; color: #E6EBEF; font: 600 12px var(--font-mono); }
+.eswitch .knob { position: absolute; left: 24px; width: 26px; height: 40px; border-radius: 6px; background: linear-gradient(#E9ECEF, #9AA3AB); box-shadow: 0 2px 3px rgba(0,0,0,.5); transition: top .15s; top: 10px; }
+.eswitch[aria-pressed="false"] .knob { top: 46px; }
+.eswitch .p1, .eswitch .p2 { position: absolute; left: 0; right: 0; font-size: 10px; letter-spacing: .06em; color: #8F9AA4; }
+.eswitch .p1 { top: -1px; display: none; }
+.eswitch .p2 { bottom: 1px; display: none; }
+.sdpos { font: 600 13px var(--font-mono); }
+.sdpos.run { color: var(--gen); } .sdpos.off { color: var(--eps); }
+.fipb { width: 74px; height: 74px; border-radius: 8px; cursor: pointer; border: 3px solid #3B434B; background: linear-gradient(#F2F4F5, #BCC4CB); color: #1A2026; font: 700 12px/1.15 var(--font-display); letter-spacing: .06em; box-shadow: 0 4px 0 #59636D, 0 5px 6px rgba(0,0,0,.35); touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .06s, box-shadow .06s; }
+.fipb[aria-pressed="true"] { transform: translateY(4px); box-shadow: 0 0 0 #59636D, inset 0 2px 5px rgba(0,0,0,.35); background: linear-gradient(#D6DCE1, #A7B0B8); border-color: var(--accent); }
+.sdmeter { display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: center; }
+.bar { height: 12px; border-radius: 6px; background: var(--off-fill); border: 1px solid var(--rule); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+#ftime { font: 600 18px var(--font-mono); font-variant-numeric: tabular-nums; }
+.steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; counter-reset: none; }
+.steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--rule); font-size: 14px; }
+.steps li .n { font: 600 12px var(--font-mono); color: var(--muted); }
+.steps li .a { font: 600 12px var(--font-mono); color: var(--muted); text-align: right; }
+.steps li.now { border-color: var(--accent); background: var(--panel-2); }
+.steps li.done { opacity: .62; }
+.steps li.done .a { color: var(--gen); }
+.steps li.done .a::before { content: "✓ "; }
+.count { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+.dots { display: flex; gap: 4px; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--rule); background: var(--off-fill); }
+.dots i.on { background: var(--accent); border-color: var(--accent); }
+.dots i.x { background: var(--eps); border-color: var(--eps); }
+.mini { font: 600 12px var(--font-mono); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--rule); background: var(--panel-2); color: var(--ink); cursor: pointer; }
+.sdmsg { margin: 10px 0 0; font-size: 14px; background: var(--panel-2); border-left: 3px solid var(--accent); padding: 8px 10px; border-radius: 4px; }
+.banner.amber { background: var(--bat-fill); border-color: var(--bat); }
+.banner.amber b { color: var(--bat); }
+.cas .s { color: var(--mfd-white); }
+@media (max-width: 420px) { .sd { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sdmeter { grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">POH Reader · Systems study prototype</div>
+    <h1>PC-12 NGX Propeller</h1>
+    <p class="sub">What the five blades actually do between feather, fine pitch and reverse, and how a shutdown with feather inhibit works. Move the power lever, pick a phase of flight, or run the shutdown exercise. Based on PIM 7-11, 7-10-4 and 4-18-01.</p>
+  </header>
+
+  <div class="scen-wrap"><div class="scen" id="scen" role="group" aria-label="Scenarios"></div></div>
+
+  <div class="main">
+    <div class="col">
+      <div class="card o1">
+        <h2>What you see</h2>
+        <div class="hero-state"><span class="big" id="mode">FEATHERED</span><span class="ang" id="angle">β 80.0°</span></div>
+        <svg id="hero" viewBox="0 0 400 252" role="img" aria-label="The 5-blade propeller from the front and from the left side"></svg>
+        <p class="cap"><b>Front:</b> at feather you look at the blades edge-on, so they look thin. At fine pitch you see their full face. <b>Side, nose to the left:</b> the opposite. The silver erosion strip marks the leading edge: forward of the propeller plane normally, aft of it in reverse.</p>
+      </div>
+      <div class="card o6">
+        <h2>Blade section</h2>
+        <div class="sect">
+          <svg id="sect" viewBox="186 4 174 190" role="img" aria-label="Cross-section through one blade with the blade angle and thrust"></svg>
+          <dl class="key"><dt>Feather</dt><dd>about 80°. Blades edge-on from the front, minimum drag</dd>
+            <dt>Fine</dt><dd>14.7°. Minimum pitch, full blade face towards you</dd>
+            <dt>Flat</dt><dd>0°. Blade square to the airflow, no bite at all</dd>
+            <dt>Reverse</dt><dd>down to −17.5°. Twisted past flat, thrust points aft</dd></dl>
+        </div>
+        <p class="cap">β is the angle between the blade chord and the plane of rotation. Angles at feather, fine and reverse from Fig. 7-11-1, Station 42.</p>
+      </div>
+      <div class="card o7">
+        <h2>Pitch change mechanism</h2>
+        <svg id="mech" viewBox="0 0 360 150" role="img" aria-label="Pitch change mechanism cutaway"></svg>
+        <p class="cap">Oil pressure on the back of the piston pushes the blades toward fine and reverse. The feathering spring and the blade counterweights push back toward coarse and feather. Blade angle is wherever the two balance.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="mfd o2">
+        <h2>Indications</h2>
+        <div class="readouts">
+          <div class="ro"><span>PROP RPM</span><b id="np">0</b></div>
+          <div class="ro"><span>BLADE β</span><b id="beta" class="w">80°</b></div>
+          <div class="ro"><span>PCU OIL</span><b id="oil" class="w">0%</b></div>
+        </div>
+        <div class="cas"><ul id="cas"></ul></div>
+      </div>
+      <div class="card o3">
+        <h2>Power control lever</h2>
+        <div class="pcl">
+          <div class="banner" id="banner"><b>WARNING</b><br>PCL operation aft of the idle detent is not permitted in flight. The EPECS does not prevent the transition into reverse if the PCL is intentionally lifted and moved aft.</div>
+          <div class="track">
+            <input type="range" id="pcl" min="-100" max="100" step="1" value="0" aria-label="Power control lever position">
+            <div class="ticks">
+              <span style="left:1%">MAX<br>REV</span>
+              <span style="left:25%">BETA</span>
+              <span class="det" style="left:50%">IDLE<br>DETENT</span>
+              <span style="left:90%">MCP</span>
+              <span style="left:99%">T/O</span>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn warn" id="b-lift" type="button">LIFT TRIGGERS</button>
+            <button class="btn" id="b-air" type="button">ON GROUND</button>
+          </div>
+          <p class="hint">Aft of the idle detent you need the triggers lifted. Forward of it is the flight operating range.</p>
+        </div>
+      </div>
+      <div class="card o4" id="sdcard">
+        <h2>Shutdown · feather inhibit</h2>
+        <div class="sd">
+          <div class="sdsw">
+            <span class="sdlab">Engine</span>
+            <button class="eswitch" id="b-eng" type="button" aria-pressed="true" aria-label="Engine switch"><span class="knob"></span></button>
+            <span class="sdpos run" id="engpos">RUN</span>
+          </div>
+          <div class="sdsw">
+            <span class="sdlab">Feather inhibit</span>
+            <button class="fipb" id="b-fi" type="button" aria-pressed="false" aria-label="Feather inhibit switch, push and hold">FEATHER<br>INHIBIT</button>
+            <span class="sdsub">LH outer crossbar panel · option</span>
+          </div>
+          <div class="sdmeter">
+            <span class="sdlab">Time to feather</span>
+            <div class="bar"><i id="fbar"></i></div>
+            <b id="ftime">—</b>
+            <span class="sdsub" id="frate">&nbsp;</span>
+          </div>
+        </div>
+        <p class="sdmsg" id="sdmsg"></p>
+        <ol class="steps" id="steps"></ol>
+        <div class="count"><span class="sdlab">Consecutive inhibited shutdowns</span><div class="dots" id="dots"></div><button class="mini" id="b-cnt" type="button">Reset</button></div>
+        <div class="banner" id="limban" style="margin-top:10px"></div>
+        <p class="hint" style="margin-top:8px">Hold the button with a finger on a touchscreen, or tap it once to latch it held and tap again to let go.</p>
+      </div>
+      <div class="card what o5" id="what"></div>
+    </div>
+  </div>
+
+  <footer>
+    <b>Study aid only.</b> Built from the PC-12/47E Pilot's Operating Handbook (familiarization copy): 7-11 Propeller, 7-10-4 Controls, 4-18-01 Shutdown and 2-4-12 (Report 02406, issue Mar 29, 2023). Blade angles at feather, fine and reverse are from Fig. 7-11-1; angles in between, lever positions, oil pressure, feathering times and thrust arrows are schematic. Feather inhibit: the POH says to hold the switch until the Prop Feather Inhibit status shows; what happens if it is released earlier, and when the status message goes out, are not stated. This model assumes the function does not engage if released early and that the message stays until the blades reach feather. The drawing is a generic 5-blade composite propeller, not to scale. Always use the official POH/AFM. The pilot in command is solely responsible for aircraft operation.
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const FEATHER = 80, FINE = 14.7, REV = -17.5, D2R = Math.PI / 180;
+  const RATE_N = 28, RATE_FI = 3.5; // °/s, schematic
+
+  const BASE = { pcl: 0, lift: false, air: false, eng: true, oilOk: true };
+  const SCEN = [
+    { id: "off", label: "Parked", s: { eng: false, pcl: 0 }, start: { beta: FEATHER, oil: 0, rpm: 0 },
+      note: "Engine off, no oil pressure. With nothing pushing the piston, the feathering spring holds the blades at feather, about 80°. From the front the blades are almost edge-on and look thin; from the side you see their full width with the silver leading edge facing forward. That is the normal parked look.",
+      refs: "7-11-2, Fig. 7-11-1" },
+    { id: "start", label: "Engine start", s: { eng: true, pcl: 0 }, start: { beta: FEATHER, oil: 0, rpm: 0 },
+      note: "During the start, oil pressure rises, the PCU pushes the piston forward against the spring, and the propeller unfeathers. Watch the blades swing round: from the front they open up to their full face, from the side they become thin. At idle on the ground the prop settles at about 1025 rpm.",
+      refs: "7-11-3" },
+    { id: "gidle", label: "Idle · on ground", s: { eng: true, pcl: 0 },
+      note: "The NGX has one idle detent, not separate ground and flight idle positions. The EPECS switches between ground and flight idle on its own from the air/ground signal. PCL at the idle detent on the ground: the gas generator is at idle and the propeller sits at (or just above) minimum pitch, turning about 1025 rpm. Very little bite, very little thrust.",
+      refs: "7-10-4.1, 7-11-3" },
+    { id: "to", label: "Takeoff", s: { eng: true, pcl: 100 },
+      note: "PCL forward. Engine power rises and the PCU holds the propeller at 1700 rpm by increasing blade angle. More power means more bite: the blades twist towards coarse.",
+      refs: "7-10-4.1, 7-11-2" },
+    { id: "cruise", label: "Cruise", s: { eng: true, air: true, pcl: 70 },
+      note: "In flight the PCU keeps the propeller at 1700 rpm. With airspeed and cruise power the blades are coarser than on the ground. Cruise power is set manually to keep the engine within limits.",
+      refs: "7-10-4.1, 7-11-2" },
+    { id: "fidle", label: "Idle · in flight", s: { eng: true, air: true, pcl: 0 },
+      note: "Same idle detent, now in flight. The EPECS schedules flight idle automatically from the air/ground signal; there is no separate lever position. The propeller goes to or above minimum pitch, and at low speed and idle power the rpm can drop below 1700. The EPECS makes sure the blades don't go below the minimum in-flight blade angle on their own.",
+      refs: "7-10-4.1, 7-10-4.2.1, 7-11-3" },
+    { id: "rev", label: "Reverse on landing", s: { eng: true, air: false, lift: true, pcl: -100 },
+      note: "After touchdown: lift the triggers on both sides of the PCL to clear the idle detent and pull aft. The blade angle decreases below the low pitch stop, through flat (0°), to maximum reverse at −17.5°. In the side view the silver leading edge swings behind the propeller plane, so the air is thrown forward. Reverse is ground only. Section 2 sets the limit: stabilized operation on the ground between 350 and 900 rpm is not permitted (7-11-3 words it as \"below 900 rpm\").",
+      refs: "7-11-3, 7-10-4.1, Fig. 7-11-1" },
+    { id: "shut", label: "Shutdown → feather", s: { eng: false, pcl: 0 }, auto: true,
+      note: "ENGINE switch OFF. The EPECS does a momentary feather solenoid check, then the PCU drives the propeller fully to feather. The blades rotate back until they're edge-on from the front again. For the optional slower feathering, try the next scenario.",
+      refs: "7-11-3, 4-18-01" },
+    { id: "shutfi", label: "Shutdown · feather inhibit", s: { eng: true, pcl: 0 },
+      note: "The optional Feather Inhibit makes the PCU drive the propeller to feather at a slower rate. It only engages if the switch is pushed and held while the ENGINE switch is set to OFF. Once the white CAS status <b>Prop Feather Inhibit</b> shows, you can release the switch and the function continues on its own. Do it in the shutdown panel: hold FEATHER INHIBIT, set ENGINE to OFF, check the CAS, release. The POH doesn't say why an operator would choose it; your training provider can tell you when you use it.",
+      refs: "4-18-01 steps 5–8, 7-11-3, 3A-3 CAS status messages" },
+    { id: "fi9", label: "Inhibit · 10th time", s: { eng: true, pcl: 0 }, cnt: 9,
+      note: "Nine inhibited shutdowns in a row are already on the counter. Limitation 2-4-12: after nine consecutive engine shutdowns using the feather inhibit function, the next engine shutdown must be a normal shutdown. Here, do the shutdown without holding FEATHER INHIBIT and the counter starts again from zero. The aircraft does not stop you from inhibiting a tenth time, so it is up to you.",
+      refs: "2-4-12, 4-18-01 note, 7-11-3 note" }
+  ];
+
+  let S, phys = { beta: FEATHER, oil: 0, rpm: 0, rot: 0 }, scenario, betaTimer = 0, lastPcl = 0, shutCheck = 0;
+  // feather inhibit state
+  const FI = { held: false, armed: false, active: false, seen: false, outcome: null, count: 0, limitBreach: false, t: -1, done: null, startBeta: FINE };
+
+  function resetFI(keepCount) {
+    FI.held = false; FI.armed = false; FI.active = false; FI.seen = false; FI.outcome = null; FI.limitBreach = false; FI.t = -1; FI.done = null;
+    if (!keepCount) FI.count = 0;
+  }
+  function engineOff() {
+    S.eng = false; shutCheck = 1.0;
+    FI.armed = FI.held; FI.active = false; FI.seen = false; FI.outcome = null; FI.t = 0; FI.done = null; FI.startBeta = phys.beta;
+    FI.limitBreach = FI.armed && FI.count >= 9;
+  }
+  function engineOn() {
+    S.eng = true; shutCheck = 0;
+    FI.armed = false; FI.active = false; FI.seen = false; FI.outcome = null; FI.t = -1; FI.done = null; FI.limitBreach = false;
+  }
+  function endCheck() {
+    if (S.eng) return;
+    if (FI.armed && FI.held) { FI.active = true; FI.seen = true; FI.count++; FI.outcome = "active"; }
+    else if (FI.armed) { FI.outcome = "early"; }
+    else { FI.outcome = "normal"; FI.count = 0; }
+  }
+
+  function load(sc) {
+    scenario = sc;
+    S = Object.assign({}, BASE, sc.s);
+    resetFI(true);
+    if (sc.cnt != null) FI.count = sc.cnt;
+    if (sc.id === "shutfi") FI.count = Math.min(FI.count, 8);
+    if (sc.start) Object.assign(phys, sc.start);
+    else { phys.oil = 1; phys.beta = target(); phys.rpm = rpmTarget(); }
+    if (sc.auto) { S.eng = true; phys.oil = 1; phys.beta = FINE; phys.rpm = 1025; engineOff(); }
+    betaTimer = 0; lastPcl = S.pcl;
+    $("pcl").value = S.pcl;
+    sync(true);
+  }
+
+  // ---------- model ----------
+  const x = () => S.pcl / 100;
+  function target() {
+    const oilAvail = S.eng && S.oilOk && phys.oil > 0.6;
+    if (!oilAvail) return FEATHER;
+    const p = x();
+    if (p < 0) return FINE + p * (FINE - REV);            // beta / reverse: idle detent → max reverse
+    if (!S.air) return FINE + Math.max(0, p - 0.2) * 22;  // ground: coarser only once 1700 rpm is reached (schematic)
+    return FINE + 6 + p * 24;                              // flight: airspeed + power (schematic)
+  }
+  function rpmTarget() {
+    if (!S.eng) return 0;
+    const p = x();
+    if (!S.air) return p <= 0.2 ? 1025 : Math.min(1700, 1025 + (p - 0.2) * 3000);
+    return p < 0.15 ? 1550 : 1700;
+  }
+  function rpmText() {
+    const r = Math.round(phys.rpm);
+    if (!S.eng) return r < 20 ? "0" : String(r);
+    if (x() < 0 && !S.air) return "—";
+    if (S.air && x() < 0.15) return "<1700";
+    return String(r);
+  }
+
+  // ---------- drawing: hero (front + side) ----------
+  const hero = $("hero"), sect = $("sect"), mech = $("mech");
+  const R = 96, R0 = 22, NST = 26;
+  const FX = 108, FY = 130, SX = 296, SY = 130;
+  const chordAt = t => t < 0.07 ? 10 : 10 + 17 * Math.sin(Math.min(1, (t - 0.07) / 0.25) * Math.PI / 2) + 4 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.3) / 0.75)));
+  const sweepAt = t => 2 * Math.pow(Math.max(0, (t - 0.5) / 0.5), 2);
+  const thickAt = t => 6.5 - 4 * t;
+  const shankAt = t => t < 0.07 ? 1 : t < 0.14 ? 1 - (t - 0.07) / 0.07 : 0;
+  const f1 = v => v.toFixed(1);
+
+  // generic blade outline for a blade whose root is at the origin and which points along angle th (deg, clockwise from up, screen)
+  // proj(t, side) returns [x,y] of leading (side=-1) or trailing (side=+1) edge
+  function outline(proj, t0) {
+    t0 = t0 || 0;
+    const le = [], te = [];
+    for (let i = 0; i <= NST; i++) { const t = t0 + (1 - t0) * i / NST; le.push(proj(t, -1)); te.push(proj(t, 1)); }
+    const tip = proj(1.05, 0);
+    let d = `M ${f1(le[0][0])} ${f1(le[0][1])}`;
+    for (let i = 1; i <= NST; i++) d += ` L ${f1(le[i][0])} ${f1(le[i][1])}`;
+    d += ` Q ${f1(tip[0])} ${f1(tip[1])} ${f1(te[NST][0])} ${f1(te[NST][1])}`;
+    for (let i = NST - 1; i >= 0; i--) d += ` L ${f1(te[i][0])} ${f1(te[i][1])}`;
+    d += " Z";
+    const a = Math.round(0.86 * NST), b = Math.round(0.91 * NST);
+    let tipP = `M ${f1(le[a][0])} ${f1(le[a][1])}`;
+    for (let i = a + 1; i <= b; i++) tipP += ` L ${f1(le[i][0])} ${f1(le[i][1])}`;
+    for (let i = b; i >= a; i--) tipP += ` L ${f1(te[i][0])} ${f1(te[i][1])}`;
+    tipP += " Z";
+    let s = "";
+    for (let i = 5; i < NST; i++) s += (i === 5 ? "M " : " L ") + f1(le[i][0]) + " " + f1(le[i][1]);
+    return { d, s, tip: tipP };
+  }
+
+  function frontBlade(beta) {
+    const cb = Math.abs(Math.cos(beta * D2R));
+    return outline((t, side) => {
+      const tt = Math.min(1, t), r = R0 + t * (R - R0), c = chordAt(tt), sh = shankAt(tt);
+      if (side === 0) return [sweepAt(1), -r];
+      const hw = Math.max(thickAt(tt) / 2, c / 2 * (sh + (1 - sh) * cb));
+      return [sweepAt(tt) + side * hw, -r];
+    });
+  }
+  function sideBlade(beta, th) {
+    // blade in the propeller plane at screen angle th (front view, clockwise from up); seen from the left side, nose left.
+    const sb = Math.sin(beta * D2R), cbv = Math.cos(beta * D2R), st = Math.sin(th * D2R), ct = Math.cos(th * D2R);
+    return outline((t, side) => {
+      const tt = Math.min(1, t), r = R0 + t * (R - R0), c = chordAt(tt), sh = shankAt(tt);
+      const yC = SY - r * ct + sweepAt(tt) * st;
+      if (side === 0) return [SX, yC];
+      let ax = (c / 2) * sb * (1 - sh) + (sh ? 0 : 0);           // axial half-extent, + = LE forward
+      const minA = sh > 0.5 ? 3.5 : thickAt(tt) / 2;
+      if (Math.abs(ax) < minA) ax = (ax < 0 ? -1 : 1) * minA;
+      const dy = -(c / 2) * cbv * st * (1 - sh);                   // in-plane LE offset, vertical part
+      // side -1 = leading edge: forward (left) by ax
+      return side < 0 ? [SX - ax, yC + dy] : [SX + ax, yC - dy];
+    }, (29 - R0) / (R - R0));
+  }
+
+  const DEFS = `<defs>
+    <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky-top)"/><stop offset="1" style="stop-color:var(--sky-bot)"/></linearGradient>
+    <linearGradient id="gBlade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--bl-1)"/><stop offset=".55" style="stop-color:var(--bl-2)"/><stop offset="1" style="stop-color:var(--bl-1)"/></linearGradient>
+    <linearGradient id="gBladeS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--bl-1)"/><stop offset="1" style="stop-color:var(--bl-2)"/></linearGradient>
+    <radialGradient id="gSpin" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".35" stop-color="#D4DADF"/><stop offset=".7" stop-color="#5E6870"/><stop offset=".9" stop-color="#C9D0D5"/><stop offset="1" stop-color="#8D969E"/></radialGradient>
+    <linearGradient id="gSpinS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7E8891"/><stop offset=".22" stop-color="#FFFFFF"/><stop offset=".42" stop-color="#C3CAD0"/><stop offset=".62" stop-color="#4E5860"/><stop offset=".85" stop-color="#A9B1B8"/><stop offset="1" stop-color="#6A747C"/></linearGradient>
+    <linearGradient id="gCowl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--cowl)"/><stop offset="1" style="stop-color:var(--cowl-2)"/></linearGradient>
+  </defs>`;
+
+  function drawHero(beta) {
+    const spin = Math.min(1, Math.max(0, (phys.rpm - 250) / 900));
+    const bop = (1 - 0.62 * spin).toFixed(2);
+    let h = DEFS + `<rect x="0" y="0" width="400" height="252" rx="6" fill="url(#gSky)"/>`;
+    h += `<line x1="212" y1="14" x2="212" y2="238" stroke="var(--rule)" stroke-dasharray="2 4"/>`;
+    // ---- FRONT VIEW ----
+    h += `<text class="lab-h" x="12" y="18">FRONT VIEW</text>`;
+    h += `<g transform="translate(${FX} ${FY})">`;
+    // cowling seen from the front, behind the propeller
+    h += `<path class="cowl" d="M -46 -10 C -46 -44 -26 -58 0 -58 C 26 -58 46 -44 46 -10 C 48 22 40 58 0 66 C -40 58 -48 22 -46 -10 Z"/>`;
+    h += `<rect class="inlet" x="-22" y="40" width="44" height="14" rx="7"/>`;
+    h += `<rect x="-62" y="-6" width="18" height="16" rx="7" fill="url(#gSpinS)" stroke="var(--cowl-line)" stroke-width=".8"/><rect x="44" y="-6" width="18" height="16" rx="7" fill="url(#gSpinS)" stroke="var(--cowl-line)" stroke-width=".8"/>`;
+    h += `<ellipse class="inlet" cx="-58" cy="2" rx="3" ry="5.5"/><ellipse class="inlet" cx="58" cy="2" rx="3" ry="5.5"/>`;
+    if (spin > 0) h += `<circle class="blur" r="${R + 2}" opacity="${(0.12 * spin).toFixed(2)}"/>`;
+    const fb = frontBlade(beta);
+    h += `<g transform="rotate(${f1(-phys.rot)})" opacity="${bop}">`;
+    for (let i = 0; i < 5; i++) h += `<g transform="rotate(${i * 72})"><path class="bl" d="${fb.d}"/><path class="le" d="${fb.s}"/><path class="tipst" d="${fb.tip}"/></g>`;
+    h += `</g>`;
+    h += `<circle r="27" fill="url(#gSpin)" stroke="var(--cowl-line)" stroke-width=".8"/><ellipse class="hl" cx="-8" cy="-9" rx="6" ry="4"/>`;
+    h += `</g>`;
+    // ---- SIDE VIEW ----
+    h += `<text class="lab-h" x="224" y="18">SIDE VIEW</text>`;
+    h += `<path class="arr arr-m" d="M 252 34 H 226" style="stroke-width:2"/><path class="head-m" d="M 222 34 l 7 -4 v 8 Z"/><text class="lab-s" x="256" y="37">FWD</text>`;
+    const blades = [];
+    for (let i = 0; i < 5; i++) { const th = (-phys.rot + i * 72) % 360; blades.push({ th, near: Math.sin(th * D2R) > 0 }); }
+    const sideBl = b => { const o = sideBlade(beta, b.th); return `<path class="bls" d="${o.d}"/><path class="le" d="${o.s}"/><path class="tipst" d="${o.tip}"/>`; };
+    let far = "", near = "";
+    blades.forEach(b => { if (b.near) near += sideBl(b); else far += sideBl(b); });
+    h += `<g opacity="${bop}">${far}</g>`;
+    // cowling (aft of the propeller plane), chin inlet, exhaust stack
+    h += `<path class="cowl" d="M ${SX + 4} ${SY - 30} C ${SX + 40} ${SY - 34} ${SX + 70} ${SY - 40} 402 ${SY - 50} L 402 ${SY + 70} C ${SX + 70} ${SY + 70} ${SX + 36} ${SY + 66} ${SX + 22} ${SY + 56} L ${SX + 6} ${SY + 30} Z"/>`;
+    h += `<path class="inlet" d="M ${SX + 6} ${SY + 30} L ${SX + 22} ${SY + 56} L ${SX + 30} ${SY + 52} L ${SX + 16} ${SY + 28} Z"/>`;
+    h += `<path class="cowl-l" d="M ${SX + 30} ${SY + 22} H 400"/>`;
+    h += `<ellipse class="inlet" cx="${SX + 48}" cy="${SY - 4}" rx="7" ry="12"/>`;
+    h += `<path d="M ${SX + 46} ${SY - 15} L ${SX + 92} ${SY - 13} C ${SX + 97} ${SY - 13} ${SX + 97} ${SY + 7} ${SX + 92} ${SY + 7} L ${SX + 46} ${SY + 7} Z" fill="url(#gSpinS)" stroke="var(--cowl-line)" stroke-width=".8"/>`;
+    h += `<ellipse class="inlet" cx="${SX + 93}" cy="${SY - 3}" rx="3.5" ry="9.5"/>`;
+    h += `<text class="lab-s" x="${SX + 70}" y="${SY + 36}" text-anchor="middle">EXHAUST</text>`;
+    h += `<path class="cowl-l" d="M 360 ${SY - 44} L 392 ${SY - 64}" style="stroke-width:1.4"/><text class="lab-s" x="398" y="${SY - 70}" text-anchor="end">WINDSHIELD →</text>`;
+    // spinner cone, side
+    h += `<path d="M ${SX + 6} ${SY - 28} C ${SX - 18} ${SY - 28} ${SX - 46} ${SY - 12} ${SX - 58} ${SY} C ${SX - 46} ${SY + 12} ${SX - 18} ${SY + 28} ${SX + 6} ${SY + 28} Z" fill="url(#gSpinS)" stroke="var(--cowl-line)" stroke-width=".8"/>`;
+    if (spin > 0) {
+      const a = Math.max(3, Math.abs(14 * Math.sin(beta * D2R)));
+      h += `<ellipse class="blur" cx="${SX}" cy="${SY}" rx="${f1(a)}" ry="${R + 2}" opacity="${(0.18 * spin).toFixed(2)}"/>`;
+    }
+    h += `<g opacity="${bop}">${near}</g>`;
+    h += `<line x1="${SX}" x2="${SX}" y1="${SY - R - 12}" y2="${SY + R + 10}" stroke="var(--accent)" stroke-width=".8" stroke-dasharray="3 3"/>`;
+    h += `<text class="lab-s" x="${SX + 4}" y="${SY + R + 8}">PROP PLANE</text>`;
+    // captions
+    const cbv = Math.abs(Math.cos(beta * D2R));
+    const fTxt = cbv < 0.4 ? "EDGE-ON · THIN" : beta < -0.5 ? "FULL FACE · REVERSE" : "FULL FACE";
+    const sTxt = beta < -0.5 ? "LEADING EDGE AFT" : Math.abs(Math.sin(beta * D2R)) > 0.7 ? "FULL WIDTH · LE FORWARD" : "NEARLY EDGE-ON";
+    h += `<text class="lab-b" x="${FX}" y="246" text-anchor="middle">${fTxt}</text>`;
+    h += `<text class="lab-b" x="306" y="246" text-anchor="middle">${sTxt}</text>`;
+    hero.innerHTML = h;
+  }
+
+  // ---------- drawing: blade section ----------
+  function airfoil(chord, t) {
+    const c = chord / 2;
+    return `M ${c} 0 C ${c - 6} ${-t}, ${-c + 14} ${-t * 0.9}, ${-c} 0 C ${-c + 14} ${t * 0.35}, ${c - 6} ${t * 0.5}, ${c} 0 Z`;
+  }
+  function drawSect(beta) {
+    const cx = 288, cy = 112;
+    let h = `<rect x="186" y="4" width="174" height="190" rx="6" style="fill:var(--sky)"/>`;
+    h += `<line class="ref" x1="196" x2="350" y1="${cy}" y2="${cy}"/><text class="lab" x="196" y="${cy + 12}">ROTATION</text><text class="lab" x="196" y="${cy + 22}">PLANE</text>`;
+    h += `<path class="arr arr-m" d="M 200 ${cy + 38} H 240"/><path class="head-m" d="M 246 ${cy + 38} l -8 -4 v 8 Z"/><text class="lab" x="200" y="${cy + 52}">BLADE MOVES</text>`;
+    h += `<path class="arr arr-m" d="M 204 ${cy - 22} V ${cy - 62}"/><path class="head-m" d="M 204 ${cy - 68} l -4 8 h 8 Z"/><text class="lab" x="212" y="${cy - 60}">FWD</text>`;
+    h += `<g transform="translate(${cx} ${cy}) rotate(${(-beta).toFixed(2)})"><path class="foil" d="${airfoil(76, 9)}"/><circle cx="38" cy="0" r="2.2" style="fill:var(--le)"/></g>`;
+    const r = 46, b = -beta * D2R;
+    const ex = cx + r * Math.cos(b), ey = cy + r * Math.sin(b);
+    if (Math.abs(beta) > 2) h += `<path class="angarc" d="M ${cx + r} ${cy} A ${r} ${r} 0 0 ${beta > 0 ? 0 : 1} ${ex.toFixed(1)} ${ey.toFixed(1)}"/>`;
+    h += `<text class="angtxt" x="${cx + 14}" y="${cy + (beta > 0 ? 22 : -10)}">β ${beta.toFixed(1)}°</text>`;
+    const th = thrust();
+    if (Math.abs(th) > 0.06) {
+      const L = 16 + 40 * Math.min(1, Math.abs(th)), up = th > 0, c = up ? "g" : "r", X = 344;
+      const y0 = up ? cy - 14 : cy + 14, y1 = up ? y0 - L : y0 + L;
+      h += `<path class="arr arr-${c}" d="M ${X} ${y0} V ${y1}"/>`;
+      h += `<path class="head-${c}" d="M ${X} ${up ? y1 - 6 : y1 + 6} l -5 ${up ? 9 : -9} h 10 Z"/>`;
+      h += `<text class="lab-b" x="${X - 8}" y="${up ? y1 + 4 : y1 + 2}" text-anchor="end">${up ? "THRUST" : "REVERSE"}</text>`;
+    } else {
+      h += `<text class="lab-b" x="350" y="24" text-anchor="end">${phys.rpm > 50 ? "LITTLE THRUST" : "NO THRUST"}</text>`;
+    }
+    sect.innerHTML = h;
+  }
+  function thrust() {
+    if (phys.rpm < 100) return 0;
+    if (phys.beta < 0) return phys.beta / 25 * (0.6 + 0.4 * Math.max(0, -x()));
+    if (phys.beta > 60) return 0;
+    const p = Math.max(0, x());
+    return 0.15 + p * 0.85;
+  }
+
+  function drawMech(beta) {
+    const pos = (FEATHER - beta) / (FEATHER - REV);
+    const wallX = 70, cylEnd = 330, pist = 120 + pos * 150, cy = 75;
+    let h = "";
+    h += `<text class="lab" x="10" y="14">ENGINE / HUB SIDE</text><text class="lab" x="350" y="14" text-anchor="end">SPINNER · FWD</text>`;
+    const rootA = -beta * D2R;
+    h += `<circle class="root" cx="40" cy="${cy}" r="22"/>`;
+    h += `<line class="rod" x1="40" y1="${cy}" x2="${(40 + 18 * Math.cos(rootA)).toFixed(1)}" y2="${(cy + 18 * Math.sin(rootA)).toFixed(1)}"/>`;
+    h += `<circle class="cw" cx="${(40 - 16 * Math.sin(rootA)).toFixed(1)}" cy="${(cy + 16 * Math.cos(rootA)).toFixed(1)}" r="4"/>`;
+    h += `<text class="lab" x="40" y="${cy + 38}" text-anchor="middle">BLADE ROOT</text><text class="lab" x="40" y="${cy + 47}" text-anchor="middle">● C/WEIGHT</text>`;
+    h += `<rect class="wall" x="${wallX}" y="${cy - 34}" width="8" height="68"/>`;
+    h += `<path class="cyl" d="M ${wallX + 8} ${cy - 34} H ${cylEnd} V ${cy + 34} H ${wallX + 8}"/>`;
+    h += `<rect class="oil" x="${wallX + 8}" y="${cy - 33}" width="${(pist - wallX - 8).toFixed(1)}" height="66" opacity="${(0.25 + 0.75 * phys.oil).toFixed(2)}"/>`;
+    const sx0 = pist + 8, sx1 = cylEnd - 2, n = 9, dxs = (sx1 - sx0) / n;
+    let sp = `M ${sx0} ${cy}`;
+    for (let i = 0; i < n; i++) sp += ` L ${(sx0 + dxs * (i + .25)).toFixed(1)} ${cy - 18} L ${(sx0 + dxs * (i + .75)).toFixed(1)} ${cy + 18}`;
+    sp += ` L ${sx1} ${cy}`;
+    h += `<path class="spr" d="${sp}"/>`;
+    h += `<rect class="piston" x="${pist.toFixed(1)}" y="${cy - 32}" width="8" height="64" rx="1"/>`;
+    h += `<line class="rod" x1="${pist.toFixed(1)}" y1="${cy}" x2="62" y2="${cy}"/>`;
+    h += `<text class="lab" x="${(pist + 4).toFixed(1)}" y="${cy + 44}" text-anchor="middle">PISTON</text>`;
+    h += `<text class="lab" x="${((pist + cylEnd) / 2 + 4).toFixed(1)}" y="${cy - 40}" text-anchor="middle">FEATHERING SPRING</text>`;
+    h += `<text class="lab" x="${((wallX + pist) / 2 + 4).toFixed(1)}" y="${cy - 40}" text-anchor="middle">${phys.oil > 0.05 ? "OIL" : "NO OIL"}</text>`;
+    const fo = 10 + 46 * phys.oil, fs = 18 + 30 * (1 - pos * 0.3);
+    if (fo > 12) h += `<path class="arr force-oil" d="M ${pist - 6 - fo} ${cy + 22} H ${pist - 8}"/><path class="fh-oil" d="M ${pist - 1} ${cy + 22} l -8 -4 v 8 Z"/>`;
+    h += `<path class="arr force-spr" d="M ${pist + 14} ${cy + 22} h ${fs}"/><path class="fh-spr" d="M ${pist + 10} ${cy + 22} l 8 -4 v 8 Z"/>`;
+    h += `<text class="ftxt oilc" x="${wallX + 12}" y="${cy + 56}">OIL PRESSURE → FINE / REVERSE</text>`;
+    h += `<text class="ftxt sprc" x="${cylEnd}" y="${cy + 69}" text-anchor="end">SPRING + COUNTERWEIGHTS → FEATHER</text>`;
+    mech.innerHTML = h;
+  }
+
+  // ---------- tick ----------
+  let last = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const oilT = S.eng && S.oilOk ? 1 : 0;
+    phys.oil += Math.sign(oilT - phys.oil) * Math.min(Math.abs(oilT - phys.oil), dt * (oilT ? 0.45 : 0.8));
+    if (shutCheck > 0) { shutCheck -= dt; if (shutCheck <= 0) { shutCheck = 0; endCheck(); } }
+    let tb = target();
+    if (shutCheck > 0) tb = phys.beta;
+    const rate = (tb > phys.beta && !S.eng && FI.active) ? RATE_FI : RATE_N;
+    phys.beta += Math.sign(tb - phys.beta) * Math.min(Math.abs(tb - phys.beta), rate * dt);
+    if (!S.eng && FI.t >= 0 && FI.done == null) { FI.t += dt; if (phys.beta >= FEATHER - 0.3) FI.done = FI.t; }
+    let rt = rpmTarget();
+    if (!S.eng) rt = 0;
+    if (S.eng && phys.oil < 0.6) rt = Math.min(rt, 1025 * phys.oil / 0.6);
+    phys.rpm += Math.sign(rt - phys.rpm) * Math.min(Math.abs(rt - phys.rpm), dt * 600);
+    phys.rot = (phys.rot + dt * 360 * (phys.rpm / 1700) * 0.9) % 360;
+    if (S.pcl < 0 && S.pcl === lastPcl && S.eng) betaTimer += dt; else betaTimer = 0;
+    lastPcl = S.pcl;
+    sync(false);
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- UI ----------
+  const scen = $("scen");
+  SCEN.forEach(sc => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.id = "sc-" + sc.id;
+    b.textContent = sc.label;
+    b.addEventListener("click", () => load(sc)); scen.appendChild(b);
+  });
+  const keepScen = () => scenario && (scenario.id === "shutfi" || scenario.id === "fi9");
+  $("pcl").addEventListener("input", e => {
+    let v = +e.target.value;
+    if (v < 0 && !S.lift) { v = 0; e.target.value = 0; }
+    S.pcl = v; if (!keepScen()) scenario = null; sync(true);
+  });
+  const tog = (id, k) => $(id).addEventListener("click", () => {
+    S[k] = !S[k];
+    if (k === "lift" && !S.lift && S.pcl < 0) { S.pcl = 0; $("pcl").value = 0; }
+    scenario = null; sync(true);
+  });
+  tog("b-lift", "lift"); tog("b-air", "air");
+  $("b-eng").addEventListener("click", () => {
+    if (S.eng) engineOff(); else engineOn();
+    if (!keepScen()) scenario = null; sync(true);
+  });
+  // feather inhibit: real press-and-hold, or tap to latch / tap again to release
+  const fib = $("b-fi"); let downT = 0, wasHeld = false, viaPointer = false;
+  fib.addEventListener("pointerdown", e => {
+    viaPointer = true; wasHeld = FI.held; FI.held = true; downT = performance.now();
+    try { fib.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault(); sync(false);
+  });
+  const up = () => {
+    if (!viaPointer) return;
+    if (wasHeld || performance.now() - downT > 450) FI.held = false;
+    sync(false);
+  };
+  fib.addEventListener("pointerup", up); fib.addEventListener("pointercancel", up);
+  fib.addEventListener("click", e => {
+    if (viaPointer) { viaPointer = false; return; }   // already handled by pointer events
+    FI.held = !FI.held; sync(false);                  // keyboard
+  });
+  fib.addEventListener("contextmenu", e => e.preventDefault());
+  $("b-cnt").addEventListener("click", () => { FI.count = 0; FI.limitBreach = false; sync(false); });
+
+  let whatKey = "";
+  function sync(full) {
+    const beta = phys.beta;
+    drawHero(beta); drawSect(beta); drawMech(beta);
+    let mode;
+    if (beta > 70) mode = "FEATHERED";
+    else if (beta > 45) mode = "MOVING TO / FROM FEATHER";
+    else if (beta < -0.5) mode = beta < -15 ? "MAX REVERSE" : "REVERSE (BETA)";
+    else if (beta < FINE - 0.5) mode = "BETA RANGE";
+    else if (beta < FINE + 2) mode = "FINE · MIN PITCH";
+    else mode = "COARSER · GOVERNING";
+    $("mode").textContent = mode;
+    $("angle").textContent = `β ${beta.toFixed(1)}°`;
+    const np = $("np"); np.textContent = rpmText();
+    np.className = S.eng && phys.rpm >= 350 && phys.rpm < 900 && !S.air && x() <= 0 ? "a" : "";
+    $("beta").textContent = beta.toFixed(1) + "°";
+    $("oil").textContent = Math.round(phys.oil * 100) + "%";
+    // CAS
+    const cas = [];
+    const inBetaAir = S.air && S.pcl < 0 && S.eng;
+    const lowPitch = S.air && S.eng && beta < 1;
+    const fiStatus = FI.active && !S.eng && beta < FEATHER - 0.3;
+    if (lowPitch) cas.push(["w", "PROPELLER LOW PITCH"]);
+    if (betaTimer > 30) cas.push(["c", "EPECS DEGRADED"]);
+    if (fiStatus) cas.push(["s", "Prop Feather Inhibit"]);
+    if (shutCheck > 0 && !S.eng) cas.push(["n", "(EPECS feather solenoid check)"]);
+    $("cas").innerHTML = (cas.length ? cas.map(([t, m]) => `<li class="${t}">${m}</li>`).join("") : `<li class="n">No propeller messages</li>`) + (lowPitch ? `<li class="aural">Aural: “Propeller Low Pitch” (continuous)</li>` : "");
+    $("banner").classList.toggle("on", inBetaAir);
+    const setB = (id, on, a, b) => { const el = $(id); el.dataset.on = String(on); el.setAttribute("aria-pressed", String(on)); el.textContent = on ? a : b; };
+    setB("b-lift", S.lift, "TRIGGERS LIFTED", "LIFT TRIGGERS");
+    setB("b-air", S.air, "IN FLIGHT", "ON GROUND");
+    // shutdown panel
+    $("b-eng").setAttribute("aria-pressed", String(S.eng));
+    const ep = $("engpos"); ep.textContent = S.eng ? "RUN" : "OFF"; ep.className = "sdpos " + (S.eng ? "run" : "off");
+    fib.setAttribute("aria-pressed", String(FI.held));
+    syncShut(beta, fiStatus);
+    if (+$("pcl").value !== S.pcl) $("pcl").value = S.pcl;
+    SCEN.forEach(s => $("sc-" + s.id).setAttribute("aria-pressed", String(s === scenario)));
+    const key = scenario ? scenario.id : "custom";
+    if (full || key !== whatKey) { whatKey = key; renderWhat(); }
+  }
+
+  let stepsKey = "";
+  function syncShut(beta, fiStatus) {
+    // progress to feather
+    let prog = 0, tTxt = "—", rTxt = " ";
+    if (!S.eng && FI.t >= 0) {
+      prog = Math.max(0, Math.min(1, (beta - FI.startBeta) / (FEATHER - FI.startBeta || 1)));
+      tTxt = (FI.done != null ? FI.done : FI.t).toFixed(1) + " s";
+      rTxt = shutCheck > 0 ? "solenoid check" : FI.active ? "slower rate · inhibited" : "normal rate";
+    } else if (!S.eng) { prog = beta >= FEATHER - 0.3 ? 1 : 0; tTxt = prog ? "feathered" : "—"; }
+    $("fbar").style.width = (prog * 100).toFixed(1) + "%";
+    $("ftime").textContent = tTxt;
+    $("frate").textContent = rTxt;
+    // message
+    let m;
+    if (S.eng) {
+      if (!FI.held) m = "Engine running. To try the inhibit: push and hold FEATHER INHIBIT, then set ENGINE to OFF while you keep holding.";
+      else m = "Holding FEATHER INHIBIT. Now set ENGINE to OFF.";
+    } else if (shutCheck > 0) {
+      m = FI.armed ? (FI.held ? "EPECS is doing the feather solenoid check. Keep holding…" : "You let go before the CAS status came up…") : "Normal shutdown: EPECS feather solenoid check, then the PCU feathers the propeller.";
+    } else if (FI.outcome === "active") {
+      m = FI.held ? "Prop Feather Inhibit is on the CAS. You can release the switch now: the function continues on its own." : (FI.done != null ? `Inhibited shutdown complete: feathered in ${FI.done.toFixed(1)} s at the slower rate.` : "Switch released. The PCU keeps feathering at the slower rate.");
+    } else if (FI.outcome === "early") {
+      m = "You released FEATHER INHIBIT before the CAS status appeared, so in this model the function did not engage and the propeller feathered at the normal rate. The POH says to release only once the status shows.";
+    } else if (FI.outcome === "normal") {
+      m = (FI.done != null ? `Normal shutdown: feathered in ${FI.done.toFixed(1)} s. ` : "Normal shutdown. ") + "The consecutive inhibited-shutdown count starts again from zero.";
+    } else m = "Engine off.";
+    $("sdmsg").textContent = m;
+    // steps (4-18-01)
+    const st = [
+      ["1", "Power Control Lever", "IDLE DETENT", S.pcl === 0 || !S.eng],
+      ["5", "Feather Inhibit switch", "PUSH and HOLD", FI.held || FI.armed],
+      ["6", "Engine switch", "OFF", !S.eng],
+      ["7", "CAS Feather Inhibit status", "CHECK", FI.seen],
+      ["8", "Feather Inhibit switch", "Release", FI.seen && !FI.held]
+    ];
+    const firstOpen = st.findIndex(s => !s[3]);
+    const key = st.map(s => s[3] ? 1 : 0).join("") + firstOpen;
+    if (key !== stepsKey) {
+      stepsKey = key;
+      $("steps").innerHTML = st.map((s, i) => `<li class="${s[3] ? "done" : i === firstOpen ? "now" : ""}"><span class="n">${s[0]}.</span><span>${s[1]}</span><span class="a">${s[2]}</span></li>`).join("");
+    }
+    // counter
+    let dots = "";
+    for (let i = 0; i < 10; i++) dots += `<i class="${i < FI.count ? (i >= 9 ? "x" : "on") : ""}"></i>`;
+    $("dots").innerHTML = dots;
+    const lb = $("limban");
+    if (FI.limitBreach || FI.count > 9) {
+      lb.className = "banner on"; lb.innerHTML = "<b>LIMITATION 2-4-12</b><br>That was a tenth consecutive inhibited shutdown. After nine, the next engine shutdown must be a normal shutdown.";
+    } else if (FI.count >= 9) {
+      lb.className = "banner amber on"; lb.innerHTML = "<b>NEXT SHUTDOWN: NORMAL</b><br>Nine consecutive inhibited shutdowns. Limitation 2-4-12: the next engine shutdown must be a normal shutdown.";
+    } else { lb.className = "banner"; lb.innerHTML = ""; }
+  }
+
+  function renderWhat() {
+    const sc = scenario;
+    let h = `<h2>What happens</h2>`;
+    if (sc) h += `<p>${sc.note}</p>`;
+    else h += `<p>Custom setting. Watch the blades and the piston: aft of the idle detent you are commanding blade angle directly; forward of it the PCU governs rpm.</p>`;
+    h += `<div class="refs">PIM reference: <b>${sc ? sc.refs : "7-11, 7-10-4"}</b></div>`;
+    $("what").innerHTML = h;
+  }
+
+  load(SCEN[0]);
+  requestAnimationFrame(t => { last = t; requestAnimationFrame(tick); });
+})();
+</script>
