@@ -15,7 +15,7 @@
   const SYSTEMS = [
     { id: "electrical", title: "Electrical", file: "systems/electrical.html", variants: ["NGX", "NG"], icon: "⚡",
       sub: "Overhead power panel, buses, bus tie, load shedding, CAS", count: 10 },
-    { id: "engine", title: "Engine Start", file: "systems/engine.html", variants: ["NGX"], icon: "🔥",
+    { id: "engine", title: "Engine Start", file: "systems/engine.html", variants: ["NGX"], icon: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 9.8C11 7 12.5 4.5 14.8 3.4M14.2 12.3c2.9-.6 5.1 1.2 5.8 3.6M10.4 13.6c-1.4 2.6-4.3 3.2-6.6 2.3M13.3 10.2c2-2.2 4.9-2.3 6.6-.9M11.2 14.1c.9 2.8-.7 5.3-3 6.3M9.8 11.5c-2.9.4-5-1.5-5.6-3.9"/></svg>',
       sub: "Start sequence, PFD engine window, hot / hung start, dry motoring", count: 8 },
     { id: "propeller", title: "Propeller", file: "systems/propeller.html", variants: ["NGX"], icon: "✣",
       sub: "Blade angles, feather, beta and reverse, feather inhibit", count: 10 }

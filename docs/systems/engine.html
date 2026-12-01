@@ -452,7 +452,7 @@ footer b { color: var(--ink); }
     P.peakItt = Math.max(P.peakItt, P.itt);
 
     // other parameters (schematic)
-    P.oilP = ease(P.oilP, P.ng > 4 ? Math.min(117, 22 + P.ng * 1.48) : P.ng * 6, 0.9, dt);
+    P.oilP = ease(P.oilP, P.ng > 3 ? Math.min(117, 30 + P.ng * 2.2) : P.ng * 10, 0.6, dt); // rises quickly with Ng, green (~90+) from about 27 % Ng
     pumps();
     const npT = P.oilP > 35 && (P.fuel || P.phase === "idle") ? Math.max(0, (P.ng - 20) / (IDLE_NG - 20)) * NP_IDLE : 0;
     P.np = ease(P.np, npT, P.phase === "idle" ? 1.5 : 2.2, dt);
