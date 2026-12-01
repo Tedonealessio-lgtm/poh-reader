@@ -1859,7 +1859,7 @@ clearLibraryBtn?.addEventListener("click", async () => {
   }
 });
 
-feedbackBtn?.addEventListener("click", copyFeedbackFlow);
+feedbackBtn?.addEventListener("click", () => sendFeedbackMail());
 
 sectionFilter?.addEventListener("input", applySectionsFilter);
 
@@ -2491,6 +2491,154 @@ if ("serviceWorker" in navigator) {
     }
   }, { passive: true });
 })();
+
+// ── POH Reader 1.1.6d · page navigation: swipe, arrows (iPad / Mac), keyboard, trackpad ──
+(function initPageNav() {
+  const viewer = document.querySelector(".viewer");
+  if (!viewer || !canvas) return;
+  const prevBtn = document.getElementById("viewPrev");
+  const nextBtn = document.getElementById("viewNext");
+  const pageInput = document.getElementById("viewPage");
+  const totalEl = document.getElementById("viewTotal");
+  let busy = false;
+
+  const zoomed = () => {
+    const m = /scale\(([\d.]+)\)/.exec(canvas.style.transform || "");
+    return m ? parseFloat(m[1]) > 1.05 : false;
+  };
+
+  async function turn(dir, animate) {
+    if (!pdfDoc || busy) return;
+    const target = pageNum + dir;
+    if (target < 1 || target > pageCount) { bounce(dir); return; }
+    busy = true;
+    try {
+      if (animate) {
+        canvas.style.transition = "transform .14s ease-out, opacity .14s ease-out";
+        canvas.style.transform = `translateX(${dir > 0 ? -60 : 60}px)`;
+        canvas.style.opacity = "0.25";
+        await new Promise(r => setTimeout(r, 140));
+      }
+      await goToPage(target);
+      if (animate) {
+        canvas.style.transition = "none";
+        canvas.style.transform = `translateX(${dir > 0 ? 60 : -60}px)`;
+        canvas.style.opacity = "0.25";
+        canvas.getBoundingClientRect(); // reflow
+        canvas.style.transition = "transform .18s ease-out, opacity .18s ease-out";
+        canvas.style.transform = "translate(0px, 0px) scale(1)";
+        canvas.style.opacity = "1";
+        setTimeout(() => { canvas.style.transition = ""; }, 200);
+      }
+    } finally {
+      canvas.style.opacity = "1";
+      busy = false;
+      syncNav();
+    }
+  }
+  function bounce(dir) {
+    canvas.style.transition = "transform .12s ease-out";
+    canvas.style.transform = `translateX(${dir > 0 ? -18 : 18}px)`;
+    setTimeout(() => {
+      canvas.style.transform = "translate(0px, 0px) scale(1)";
+      setTimeout(() => { canvas.style.transition = ""; }, 130);
+    }, 120);
+  }
+  window.__turnPage = turn;
+
+  function syncNav() {
+    const has = !!pdfDoc;
+    if (prevBtn) prevBtn.disabled = !has || pageNum <= 1;
+    if (nextBtn) nextBtn.disabled = !has || pageNum >= pageCount;
+    if (pageInput && document.activeElement !== pageInput) pageInput.value = has ? String(pageNum) : "";
+    if (pageInput) pageInput.disabled = !has;
+    if (totalEl) totalEl.textContent = has ? String(pageCount) : "–";
+  }
+  // keep in sync with every page change (buttons, search results, sections, swipe)
+  if (pageInfo) new MutationObserver(syncNav).observe(pageInfo, { childList: true, characterData: true, subtree: true });
+  syncNav();
+
+  prevBtn?.addEventListener("click", () => turn(-1, true));
+  nextBtn?.addEventListener("click", () => turn(1, true));
+  pageInput?.addEventListener("change", async () => {
+    const n = parseInt(pageInput.value, 10);
+    if (pdfDoc && n >= 1 && n <= pageCount) await goToPage(n);
+    syncNav();
+    pageInput.blur();
+  });
+
+  // swipe left / right (one finger, not zoomed)
+  let sx = null, sy = null, st = 0, dragging = false;
+  viewer.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1 || zoomed() || !pdfDoc) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); dragging = false;
+  }, { passive: true });
+  viewer.addEventListener("touchmove", (e) => {
+    if (sx === null || e.touches.length !== 1) { sx = null; return; }
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (!dragging && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) dragging = true;
+    if (dragging) {
+      canvas.style.transition = "none";
+      canvas.style.transform = `translateX(${dx * 0.5}px)`;
+    }
+  }, { passive: true });
+  viewer.addEventListener("touchend", (e) => {
+    if (sx === null) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy, dt = Date.now() - st;
+    const wasDragging = dragging;
+    sx = null; dragging = false;
+    if (!wasDragging) return;
+    const fast = Math.abs(dx) > 40 && dt < 300;
+    if ((Math.abs(dx) > 70 || fast) && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      turn(dx < 0 ? 1 : -1, true);
+    } else {
+      canvas.style.transition = "transform .15s ease-out";
+      canvas.style.transform = "translate(0px, 0px) scale(1)";
+      setTimeout(() => { canvas.style.transition = ""; }, 160);
+    }
+  }, { passive: true });
+
+  // keyboard (Mac / iPad keyboard): ← → PageUp PageDown
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.querySelector(".pohsys-ov")) return; // Systems open
+    if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); turn(1, true); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); turn(-1, true); }
+  });
+
+  // trackpad two-finger horizontal swipe (Mac)
+  let acc = 0, cool = 0;
+  viewer.addEventListener("wheel", (e) => {
+    if (!pdfDoc || zoomed()) return;
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.5) { acc = 0; return; }
+    const now = Date.now();
+    if (now < cool) return;
+    acc += e.deltaX;
+    if (Math.abs(acc) > 80) { turn(acc > 0 ? 1 : -1, true); acc = 0; cool = now + 600; }
+  }, { passive: true });
+})();
+
+// ── Send feedback by email (replaces "Copy Feedback") ──
+const FEEDBACK_TO = "tedone.alessio@gmail.com";
+function sendFeedbackMail() {
+  const section =
+    typeof currentSectionIndex !== "undefined" && currentSectionIndex >= 0 && sectionRanges[currentSectionIndex]
+      ? sectionRanges[currentSectionIndex].title : "";
+  const body =
+    "Hi Alessio,\n\n[Write your feedback here]\n\n\n" +
+    "— — —\n" +
+    `PDF: ${currentPdfName || "—"}\n` +
+    `Page: ${pdfDoc ? `${pageNum}/${pageCount}` : "—"}\n` +
+    (section ? `Section: ${section}\n` : "") +
+    `Device: ${navigator.userAgent}\n`;
+  const url = "mailto:" + FEEDBACK_TO + "?subject=" + encodeURIComponent("POH Reader feedback") + "&body=" + encodeURIComponent(body);
+  const a = document.createElement("a");
+  a.href = url; a.target = "_blank"; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+document.getElementById("feedbackBtnSheet")?.addEventListener("click", sendFeedbackMail);
 
 window.__openFromSheet = async (id) => {
   try {

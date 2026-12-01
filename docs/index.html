@@ -43,7 +43,7 @@
       </div>
       <div id="libraryStatus" class="sectionMeta"></div>
       <div class="row" style="margin-top:10px;">
-        <button id="feedbackBtn" style="width:100%;">Copy Feedback</button>
+        <button id="feedbackBtn" style="width:100%;">✉️ Send Feedback</button>
       </div>
       <hr />
       <h2>Sections</h2>
@@ -62,6 +62,11 @@
 
     <!-- CENTER viewer -->
     <section class="viewer">
+      <div class="viewNav" role="toolbar" aria-label="Page navigation">
+        <button id="viewPrev" class="viewNavBtn" type="button" aria-label="Previous page">‹</button>
+        <span class="viewNavPage"><input id="viewPage" type="number" inputmode="numeric" min="1" aria-label="Page number"> / <span id="viewTotal">–</span></span>
+        <button id="viewNext" class="viewNavBtn" type="button" aria-label="Next page">›</button>
+      </div>
       <canvas id="canvas"></canvas>
     </section>
 
@@ -144,6 +149,7 @@
       <button onclick="document.getElementById('file').click()" style="width:100%;margin-bottom:10px;font-weight:700;">+ Upload new PDF</button>
       <div id="librarySheetList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
       <p class="sectionHint" id="librarySheetStatus"></p>
+      <button id="feedbackBtnSheet" type="button" style="width:100%;margin-top:6px;">✉️ Send Feedback</button>
 
       <hr style="margin:14px 0;" />
 
@@ -349,6 +355,16 @@
     @media (prefers-color-scheme: dark) { .pwPlan[aria-pressed="true"] { border-color: #6FA8E8; background: rgba(111,168,232,.12); } .pwLinks a { color: #6FA8E8; } .pwPlanBadge { background: #2F6FB8; } }
   </style>
 
+  <style>
+    /* 1.1.6d · page navigation for iPad / Mac (phones keep the bottom bar + swipe) */
+    .viewNav { position: sticky; top: 8px; z-index: 5; display: none; align-items: center; justify-content: center; gap: 10px; width: max-content; margin: 0 auto 8px; padding: 6px 10px; border-radius: 999px; background: rgba(20,24,28,.78); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+    .viewNavBtn { width: 38px; height: 38px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 0 0 3px; }
+    .viewNavBtn:disabled { opacity: .3; cursor: default; }
+    .viewNavPage { font: 600 15px -apple-system, system-ui, sans-serif; white-space: nowrap; }
+    .viewNavPage input { width: 64px; padding: 5px 6px; border-radius: 8px; border: 0; text-align: center; font: inherit; background: rgba(255,255,255,.16); color: #fff; -moz-appearance: textfield; }
+    .viewNavPage input::-webkit-outer-spin-button, .viewNavPage input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    @media (min-width: 769px) { .viewNav { display: flex; } }
+  </style>
   <script src="systems/systems.js"></script>
   <script type="module" src="./app.js"></script>
 
