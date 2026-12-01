@@ -296,7 +296,7 @@ footer b { color: var(--ink); }
   </div>
 
   <footer>
-    <b>Study aid only.</b> Built from the PC-12/47E Pilot's Operating Handbook (familiarization copy, Report 02406): 4-5-01 Engine Start, 7-10-7 Starting, 7-10-8 Ignition, 7-10-12 Engine Indications (Tables 7-10-1 and 7-10-2), 2-4-4 Engine Operating Limits, 2-4-8 Starter, 3A-9-01 Dry Motoring Run and 3-6-08 Starter Engaged. Limits, thresholds, colours and times (13 s, 30 s, 80 s, 945 °C, 64.5 %) are from the POH. Engine Np: amber in the 350–900 rpm band on the ground, red after 15 s (Table 7-10-2); this model does not show the amber caution while the propeller accelerates during the start sequence. In AUTO the model stops the boost pumps once the start is complete; the POH says the EPECS commands them for the start but not exactly when it stops. How fast Ng, ITT, oil pressure, Np and fuel flow change during the start, and the idle values of ITT, torque, oil pressure and fuel flow, are schematic. Always use the official POH/AFM. The pilot in command is solely responsible for aircraft operation.
+    <b>Study aid only.</b> Built from the PC-12/47E Pilot's Operating Handbook (familiarization copy, Report 02406): 4-5-01 Engine Start, 7-10-7 Starting, 7-10-8 Ignition, 7-10-12 Engine Indications (Tables 7-10-1 and 7-10-2), 2-4-4 Engine Operating Limits, 2-4-8 Starter, 3A-9-01 Dry Motoring Run and 3-6-08 Starter Engaged. Limits, thresholds, colours and times (13 s, 30 s, 80 s, 945 °C, 64.5 %) are from the POH. Engine Np: amber in the 350–900 rpm band on the ground, red after 15 s (Table 7-10-2); this model does not show the amber caution while the propeller accelerates during the start sequence. In AUTO the model stops the boost pumps once the start is complete; the POH says the EPECS commands them for the start but not exactly when it stops. How fast Ng, ITT, oil pressure, Np and fuel flow change during the start, and are schematic; the ground idle values (ITT about 630 °C, torque about 2.3 psi, oil 116 psi / 53 °C, fuel flow about 225 lb/h) are typical values read on a real PC-12 after engine start, not POH limits. Always use the official POH/AFM. The pilot in command is solely responsible for aircraft operation.
   </footer>
 </div>
 
@@ -441,7 +441,7 @@ footer b { color: var(--ink); }
       if (f === "hot") ittT = 1060;
       else if (f === "hotman") ittT = 1080;
       else if (f === "hung" || f === "hungman") ittT = 600 + Math.min(320, P.t * 9);
-      else ittT = P.ng < 34 ? 790 : 560 + (IDLE_NG - P.ng) * 3;
+      else ittT = P.ng < 34 ? 790 : 630 + (IDLE_NG - P.ng) * 3; // real ground idle about 630 °C
       const r = f === "hotman" && P.itt > 800 ? 38 : (f === "hot" || f === "hotman") ? 95 : 140;
       P.itt = approach(P.itt, ittT, r, dt);
       if (f === "hot" && P.itt >= ABORT_ITT) abort("hot");
@@ -456,8 +456,8 @@ footer b { color: var(--ink); }
     pumps();
     const npT = P.oilP > 35 && (P.fuel || P.phase === "idle") ? Math.max(0, (P.ng - 20) / (IDLE_NG - 20)) * NP_IDLE : 0;
     P.np = ease(P.np, npT, P.phase === "idle" ? 1.5 : 2.2, dt);
-    P.ff = ease(P.ff, P.fuel ? (P.lit ? ((f === "hot" || f === "hotman") ? 230 : 95 + P.ng * 0.8) : 70) : 0, 0.8, dt);
-    P.tq = ease(P.tq, P.lit || P.phase === "idle" ? Math.max(0, (P.ng - 40) / 24.5) * 1.6 : 0, 1.5, dt);
+    P.ff = ease(P.ff, P.fuel ? (P.lit ? ((f === "hot" || f === "hotman") ? 230 : 95 + P.ng * 2.0) : 70) : 0, 0.8, dt); // about 225 lb/h at ground idle
+    P.tq = ease(P.tq, P.lit || P.phase === "idle" ? Math.max(0, (P.ng - 40) / 24.5) * 2.3 : 0, 1.5, dt); // about 2.3 psi at ground idle
     if (P.lit || P.phase === "idle") P.oilT = ease(P.oilT, 55, 45, dt); // schematic warm-up into the green
 
     // timers for limits

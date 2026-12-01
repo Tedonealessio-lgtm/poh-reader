@@ -124,6 +124,7 @@ svg { display: block; width: 100%; height: auto; }
 .wire.s-off { stroke: var(--syn-off); stroke-dasharray: 3 4; }
 .wire.flow { stroke-dasharray: 9 5; animation: flow 1.1s linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -28; } }
+.wire.flow.rev { animation-direction: reverse; } /* battery charging: flow from the bus into the battery */
 .bar { transition: fill .25s; }
 .bar.s-gen { fill: var(--pw-gen); } .bar.s-bat { fill: var(--pw-bat); } .bar.s-eps { fill: var(--pw-eps); } .bar.s-off { fill: var(--syn-off); }
 .node { cursor: pointer; }
@@ -620,6 +621,7 @@ footer b { color: var(--ink); }
     setW("PL", st.PL.f); setW("SPL", st.SPL.f); setW("SP1", st.PL.f, 1); setW("SP2", st.SPL.f, 1);
     setW("GEN1", st.GEN1.f, 1); setW("GEN2", st.GEN2.f, 1);
     setW("BAT1", st.BAT1.f ? (st.BAT1.f === "gen" ? "gen" : "bat") : null, 1); setW("BAT2", st.BAT2.f ? (st.BAT2.f === "gen" ? "gen" : "bat") : null, 1);
+    $("w-BAT1").classList.toggle("rev", st.BAT1.f === "gen"); $("w-BAT2").classList.toggle("rev", st.BAT2.f === "gen"); // generators charge the batteries
     ["ESS", "AV1", "G1B", "MAIN", "AV2", "G2B", "NESS", "CAB"].forEach(id => setW(id, st[id].f, 1));
     setW("L1", st.PL.f, 1); setW("L2", st.PL.f, 1); setW("L3", st.SPL.f, 1); setW("L4", st.SPL.f, 1);
     setW("STBYAV", st.STBY.src === "via AV 1" ? st.STBY.f : null, 1);
