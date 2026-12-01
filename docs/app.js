@@ -1946,7 +1946,7 @@ if (micBtn) {
 const PAID_KEY = "pohPilotPaid"; // "1" = paid, null = not paid
 
 function isPaidUser() {
-  return localStorage.getItem(PAID_KEY) === "1" || isUnlocked;
+  return localStorage.getItem(PAID_KEY) === "1" || isUnlocked || isSubActive();
 }
 
 function unlockPilot() {
@@ -1965,68 +1965,182 @@ window.unlockPilot = unlockPilot;
 window.lockPilot = lockPilot;
 
 // ================================
-// StoreKit IAP (cordova-plugin-purchase)
+// StoreKit IAP (cordova-plugin-purchase) · 1.1.6 subscriptions
 // ================================
-const IAP_PRODUCT_ID = "com.alessiotedone.pohreader.pro";
+// Lifetime PRO (old one-time purchase) stays valid forever via Restore.
+// New users: PRO Yearly / PRO Monthly auto-renewable subscriptions.
+// StoreKit 1 gives no expiry date on the device, so the subscription status is
+// checked with Apple (App Store Server API) through our Cloudflare Worker.
+const IAP_PRODUCT_ID = "com.alessiotedone.pohreader.pro";            // lifetime (non-consumable)
+const SUB_YEARLY_ID = "com.tedonealessio.pohreader.pro.yearly";
+const SUB_MONTHLY_ID = "com.tedonealessio.pohreader.pro.monthly";
+const SUB_IDS = [SUB_YEARLY_ID, SUB_MONTHLY_ID];
+const SUBS_URL = "https://poh-reader-subs.poh-reader.workers.dev";
+const TERMS_URL = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
+const PRIVACY_URL = "https://tedonealessio-lgtm.github.io/poh-reader/privacy-policy.html";
+const SUB_UNTIL_KEY = "pohSubUntil";   // ms timestamp: subscription valid until (from Apple)
+const SUB_TX_KEY = "pohSubTx";         // a transaction id of the subscription, to re-check it
+const SUB_CHECKED_KEY = "pohSubChecked";
+const OFFLINE_GRACE_MS = 3 * 24 * 3600 * 1000; // keep PRO offline for 3 days past expiry if Apple can't be reached
+
+function subUntil() { return Number(localStorage.getItem(SUB_UNTIL_KEY) || 0); }
+function isSubActive() { return subUntil() > Date.now(); }
+
+let subCheckBusy = null;
+let restoring = false; // no "Welcome" alert during Restore (Restore shows its own)
+const subChecked = new Set();
+async function checkSubscription(txId, { announce = false } = {}) {
+  if (!txId || SUBS_URL.startsWith("__")) return null;
+  if (subCheckBusy) return subCheckBusy;
+  subCheckBusy = (async () => {
+    try {
+      const r = await fetch(`${SUBS_URL}/subscription?tx=${encodeURIComponent(txId)}`, { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      const wasPro = isPaidUser();
+      localStorage.setItem(SUB_TX_KEY, String(txId));
+      localStorage.setItem(SUB_CHECKED_KEY, String(Date.now()));
+      if (j.active && j.expires) {
+        localStorage.setItem(SUB_UNTIL_KEY, String(j.expires));
+      } else {
+        localStorage.setItem(SUB_UNTIL_KEY, String(j.expires || 0));
+      }
+      onEntitlementChanged();
+      if (announce && !restoring && !wasPro && isPaidUser()) {
+        window.hidePaywall?.();
+        alert("Welcome to POH Reader PRO! ✈️");
+      }
+      return j;
+    } catch (e) {
+      console.warn("[IAP] subscription check failed", e);
+      // offline: keep a short grace so PRO keeps working in the cockpit
+      const until = subUntil();
+      if (until && until <= Date.now() && until + OFFLINE_GRACE_MS > Date.now()) {
+        localStorage.setItem(SUB_UNTIL_KEY, String(Date.now() + 3600 * 1000));
+        onEntitlementChanged();
+      }
+      return null;
+    } finally {
+      setTimeout(() => { subCheckBusy = null; }, 0);
+    }
+  })();
+  return subCheckBusy;
+}
+
+// re-check on launch when the stored period is over (renewed? cancelled?) or once a day
+async function recheckSubscriptionOnLaunch() {
+  const tx = localStorage.getItem(SUB_TX_KEY);
+  if (!tx) return;
+  const last = Number(localStorage.getItem(SUB_CHECKED_KEY) || 0);
+  if (subUntil() < Date.now() + 24 * 3600 * 1000 || Date.now() - last > 24 * 3600 * 1000) {
+    await checkSubscription(tx);
+  }
+}
+
+function onEntitlementChanged() {
+  const pro = isPaidUser();
+  updatePaywallUI();
+  if (pro) enablePdfDependentControls(true);
+  window.POHSystems?.refresh?.();
+}
+
+function priceOf(product) {
+  const offer = product && product.offers && product.offers[0];
+  const phases = (offer && offer.pricingPhases) || [];
+  const regular = phases[phases.length - 1];
+  const intro = phases.length > 1 ? phases[0] : null;
+  return {
+    price: regular ? regular.price : "",
+    trial: !!(intro && (intro.paymentMode === "FreeTrial" || intro.priceMicros === 0)),
+    trialPeriod: intro ? intro.billingPeriod : ""
+  };
+}
+
+function trialText(iso) {
+  const m = /^P(\d+)([DWMY])$/.exec(iso || "");
+  if (!m) return "Free trial";
+  const n = +m[1], u = { D: "day", W: "week", M: "month", Y: "year" }[m[2]];
+  if (u === "week") return `${n * 7}-day free trial`;
+  return `${n}-${u} free trial`;
+}
+
+function updatePlanPrices() {
+  if (!window.CdvPurchase) return;
+  const { store } = CdvPurchase;
+  const y = store.get(SUB_YEARLY_ID), m = store.get(SUB_MONTHLY_ID);
+  const py = priceOf(y), pm = priceOf(m);
+  const set = (id, t) => { const el = document.getElementById(id); if (el && t) el.textContent = t; };
+  set("pwYearPrice", py.price ? `${py.price} / year` : "");
+  set("pwMonthPrice", pm.price ? `${pm.price} / month` : "");
+  set("pwYearTrial", py.trial ? `${trialText(py.trialPeriod)}, then ${py.price} / year` : `${py.price} / year`);
+  set("pwMonthTrial", pm.trial ? `${trialText(pm.trialPeriod)}, then ${pm.price} / month` : `${pm.price} / month`);
+  const btn = document.getElementById("paywallSubscribeBtn");
+  const sel = window.__pwPlan || SUB_YEARLY_ID;
+  const p = sel === SUB_YEARLY_ID ? py : pm;
+  if (btn) btn.textContent = p.trial ? "Start free trial" : "Subscribe";
+}
 
 document.addEventListener("deviceready", () => {
   if (!window.CdvPurchase) return;
 
   const { store, ProductType, Platform } = CdvPurchase;
 
-  store.register([{
-    id: IAP_PRODUCT_ID,
-    type: ProductType.NON_CONSUMABLE,
-    platform: Platform.APPLE_APPSTORE,
-  }]);
+  store.register([
+    { id: IAP_PRODUCT_ID, type: ProductType.NON_CONSUMABLE, platform: Platform.APPLE_APPSTORE },
+    { id: SUB_YEARLY_ID, type: ProductType.PAID_SUBSCRIPTION, platform: Platform.APPLE_APPSTORE },
+    { id: SUB_MONTHLY_ID, type: ProductType.PAID_SUBSCRIPTION, platform: Platform.APPLE_APPSTORE },
+  ]);
 
   store.when()
-    .productUpdated(() => {
-      const product = store.get(IAP_PRODUCT_ID);
-      if (product && product.offers && product.offers[0]) {
-        const price = product.offers[0].pricingPhases[0]?.price || "9,99 €";
-        document.querySelectorAll(".pwPrice, #paywallSubscribeBtn").forEach(el => {
-          if (el.id === "paywallSubscribeBtn") el.textContent = "Unlock PRO — " + price;
-          else el.textContent = price;
-        });
-      }
-    })
+    .productUpdated(() => updatePlanPrices())
     .approved(transaction => {
       transaction.verify();
     })
     .verified(receipt => {
       receipt.finish();
+
+      // 1) lifetime PRO (unchanged logic)
       const product = store.get(IAP_PRODUCT_ID);
-      console.log("[IAP] verified fired. owned:", product && product.owned);
-      if (!product || !product.owned) {
-        console.log("[IAP] Product not owned - skipping unlock.");
-        return;
+      if (product && product.owned) {
+        const alreadyUnlocked = localStorage.getItem(PAID_KEY) === "1";
+        localStorage.setItem(PAID_KEY, "1");
+        isUnlocked = true;
+        onEntitlementChanged();
+        if (!alreadyUnlocked && !restoring) {
+          window.hidePaywall?.();
+          alert("Welcome to POH Reader PRO! ✈️");
+        }
       }
-      const alreadyUnlocked = localStorage.getItem(PAID_KEY) === "1";
-      localStorage.setItem(PAID_KEY, "1");
-      isUnlocked = true;
-      enablePdfDependentControls(true);
-      if (!alreadyUnlocked) {
-        window.hidePaywall?.();
-        alert("Welcome to POH Reader PRO! ✈️");
+
+      // 2) subscriptions: ask Apple (via our Worker) whether it is active
+      const subTx = (receipt.transactions || [])
+        .filter(t => (t.products || []).some(p => SUB_IDS.includes(p.id)) && t.transactionId)
+        .sort((a, b) => (+b.purchaseDate || 0) - (+a.purchaseDate || 0))[0];
+      if (subTx) {
+        const key = subTx.transactionId;
+        if (!subChecked.has(key)) {
+          subChecked.add(key);
+          checkSubscription(key, { announce: true });
+        }
       }
     });
 
   store.initialize([Platform.APPLE_APPSTORE]);
 });
 
-async function purchasePro() {
+async function purchasePro(productId) {
   if (!window.CdvPurchase) {
     alert("Store not available. Please try again.");
     return;
   }
   const { store, Platform } = CdvPurchase;
-  const product = store.get(IAP_PRODUCT_ID, Platform.APPLE_APPSTORE);
+  const id = productId || window.__pwPlan || SUB_YEARLY_ID;
+  const product = store.get(id, Platform.APPLE_APPSTORE);
   if (!product) {
     alert("Product not found. Check your connection and try again.");
     return;
   }
-  const offer = product.offers[0];
+  const offer = product.getOffer ? product.getOffer() : product.offers[0];
   if (offer) store.order(offer);
 }
 
@@ -2036,18 +2150,22 @@ async function restorePurchases() {
     return;
   }
   const { store } = CdvPurchase;
+  restoring = true;
+  try {
   await store.restorePurchases();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 16; i++) {
     if (isPaidUser()) break;
     await new Promise(r => setTimeout(r, 500));
   }
+  if (subCheckBusy) { try { await subCheckBusy; } catch (_) {} }
   if (isPaidUser()) {
     window.hidePaywall?.();
     enablePdfDependentControls(true);
     alert("Purchase restored! ✈️");
   } else {
-    alert("No previous purchase found.");
+    alert("No active purchase found.");
   }
+  } finally { restoring = false; }
 }
 
 window.purchasePro = purchasePro;
@@ -2057,7 +2175,8 @@ window.restorePurchases = restorePurchases;
 function showPaywall(featureName = "this feature") {
   const overlay = document.getElementById("paywallOverlay");
   const msg = document.getElementById("paywallMsg");
-if (msg) msg.textContent = `Unlock ${featureName} with POH Reader PRO.`;
+  if (msg) msg.textContent = `Unlock ${featureName} with POH Reader PRO.`;
+  updatePlanPrices();
   overlay?.removeAttribute("hidden");
 }
 
@@ -2072,40 +2191,45 @@ if (window.POHSystems) {
   POHSystems.configure({ isPro: () => isPaidUser(), showPaywall: () => requirePaid("Systems") });
 }
 
-const SUBSCRIBE_URL = "https://buy.stripe.com/5kQaEXccuguagFt6yo6AM00";
-
 (function initPaywallUI() {
   const overlay = document.getElementById("paywallOverlay");
   const closeBtn = document.getElementById("paywallClose");
   const subscribeBtn = document.getElementById("paywallSubscribeBtn");
   const alreadyBtn = document.getElementById("paywallAlreadyBtn");
 
-  if (subscribeBtn) { subscribeBtn.removeAttribute("href"); subscribeBtn.addEventListener("click", (e) => { e.preventDefault(); purchasePro(); }); }
+  window.__pwPlan = SUB_YEARLY_ID;
+  document.querySelectorAll(".pwPlan").forEach(el => {
+    el.addEventListener("click", () => {
+      window.__pwPlan = el.dataset.plan;
+      document.querySelectorAll(".pwPlan").forEach(x => x.setAttribute("aria-pressed", String(x === el)));
+      updatePlanPrices();
+    });
+  });
+  const terms = document.getElementById("pwTerms"), privacy = document.getElementById("pwPrivacy");
+  if (terms) terms.href = TERMS_URL;
+  if (privacy) privacy.href = PRIVACY_URL;
+
+  if (subscribeBtn) { subscribeBtn.removeAttribute("href"); subscribeBtn.addEventListener("click", (e) => { e.preventDefault(); purchasePro(window.__pwPlan); }); }
 
   function hidePaywall() {
     overlay?.setAttribute("hidden", "");
   }
 
-
-
   closeBtn?.addEventListener("click", hidePaywall);
-closeBtn?.addEventListener("pointerup", hidePaywall);
-closeBtn?.addEventListener("touchend", (e) => { e.preventDefault(); hidePaywall(); }, { passive: false });
+  closeBtn?.addEventListener("pointerup", hidePaywall);
+  closeBtn?.addEventListener("touchend", (e) => { e.preventDefault(); hidePaywall(); }, { passive: false });
 
   // Tap outside closes
-overlay?.addEventListener("pointerdown", (e) => {
-  if (e.target === overlay) hidePaywall();
-});
-overlay?.addEventListener("click", (e) => {
-  if (e.target === overlay) hidePaywall();
-});
+  overlay?.addEventListener("pointerdown", (e) => {
+    if (e.target === overlay) hidePaywall();
+  });
+  overlay?.addEventListener("click", (e) => {
+    if (e.target === overlay) hidePaywall();
+  });
 
-  // Reveal unlock only when requested
   alreadyBtn?.addEventListener("click", () => {
     restorePurchases();
   });
-
-
 
   window.hidePaywall = hidePaywall;
 })();
@@ -2191,20 +2315,20 @@ async function setUnlocked(value) {
 function updatePaywallUI() {
   // Overlay exists in your HTML
 const overlay = document.getElementById("paywallOverlay");
-if (overlay && isUnlocked) overlay.hidden = true;   // only force-hide when unlocked
+if (overlay && isPaidUser()) overlay.hidden = true;   // only force-hide when unlocked
 // if NOT unlocked → do nothing (keep it hidden unless user triggers it)
 
   // Gate buttons (only if they exist)
   // askBtn already declared above
-  if (askBtn) askBtn.disabled = !isUnlocked;
+  if (askBtn) askBtn.disabled = !isPaidUser();
 
   // Your mobile bottom "Read page" button is bottomSearch
   const readBtnMobile = document.getElementById("bottomSearch");
-  if (readBtnMobile) readBtnMobile.disabled = !isUnlocked;
+  if (readBtnMobile) readBtnMobile.disabled = !isPaidUser();
 
   // If you also have a desktop read button, gate it too (optional)
   const readBtn = document.getElementById("readBtn");
-  if (readBtn) readBtn.disabled = !isUnlocked;
+  if (readBtn) readBtn.disabled = !isPaidUser();
 }
 
 // =====================================================
@@ -2213,6 +2337,7 @@ if (overlay && isUnlocked) overlay.hidden = true;   // only force-hide when unlo
 window.addEventListener("DOMContentLoaded", async () => {
   await loadLicenseState();
   updatePaywallUI();
+  recheckSubscriptionOnLaunch(); // 1.1.6c: subscription still active?
 
   // ================================
 // Welcome overlay (first run)

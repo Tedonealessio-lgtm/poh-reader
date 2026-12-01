@@ -301,26 +301,53 @@
       <div class="pwLogoRow">
         <img src="./apple-touch-icon-v2.png" alt="POH Reader" class="pwLogo" />
         <div>
-          <h3 id="paywallTitle" class="pwTitle">Unlock PRO</h3>
-          <div class="pwSub">One-time purchase — yours forever.</div>
+          <h3 id="paywallTitle" class="pwTitle">POH Reader PRO</h3>
+          <div class="pwSub">Try it free for 7 days.</div>
         </div>
       </div>
-      <p id="paywallMsg" class="pwMsg">Unlock Read Aloud and Ask with a one-time purchase.</p>
+      <p id="paywallMsg" class="pwMsg">Unlock all PRO features.</p>
       <div class="pwFeatures">
+        <div class="pwFeature">🛩️ <b>Systems</b> — interactive PC-12 systems trainers</div>
         <div class="pwFeature">🎧 <b>Read Aloud</b> — listen to any page or section</div>
-        <div class="pwFeature">💬 <b>Ask</b> — offline keyword guidance with page references</div>
-        <div class="pwFeature">🔄 <b>Resume</b> — pick up exactly where you stopped</div>
+        <div class="pwFeature">💬 <b>AI Ask</b> — answers with page references</div>
+        <div class="pwFeature">🌍 <b>Translate</b> — any page into 10 languages</div>
       </div>
-      <div class="pwPrice">9,99 €</div>
-      <div class="pwPriceNote">One-time · No subscription · No ads</div>
+      <div class="pwPlans" role="radiogroup" aria-label="Choose a plan">
+        <button type="button" class="pwPlan" data-plan="com.tedonealessio.pohreader.pro.yearly" aria-pressed="true">
+          <span class="pwPlanBadge">BEST VALUE</span>
+          <span class="pwPlanName">Yearly</span>
+          <span class="pwPlanPrice" id="pwYearPrice">14,99 € / year</span>
+          <span class="pwPlanNote" id="pwYearTrial">7-day free trial, then 14,99 € / year</span>
+        </button>
+        <button type="button" class="pwPlan" data-plan="com.tedonealessio.pohreader.pro.monthly" aria-pressed="false">
+          <span class="pwPlanName">Monthly</span>
+          <span class="pwPlanPrice" id="pwMonthPrice">1,99 € / month</span>
+          <span class="pwPlanNote" id="pwMonthTrial">7-day free trial, then 1,99 € / month</span>
+        </button>
+      </div>
       <div class="pwActions">
-        <a id="paywallSubscribeBtn" class="pwBuyBtn" href="#" target="_blank" rel="noopener">Unlock PRO — 9,99 €</a>
-        <button id="paywallAlreadyBtn" class="pwAlreadyBtn" type="button">I already purchased</button>
+        <a id="paywallSubscribeBtn" class="pwBuyBtn" href="#">Start free trial</a>
+        <button id="paywallAlreadyBtn" class="pwAlreadyBtn" type="button">Restore purchases</button>
       </div>
-
+      <p class="pwLegal">Payment is charged to your Apple Account at the end of the free trial. The subscription renews automatically at the same price unless it is cancelled at least 24 hours before the end of the current period. Manage or cancel any time in Settings › Apple Account › Subscriptions. Already bought PRO before? Tap Restore purchases: you keep PRO forever.</p>
+      <div class="pwLinks"><a id="pwTerms" href="#" target="_blank" rel="noopener">Terms of Use</a> · <a id="pwPrivacy" href="#" target="_blank" rel="noopener">Privacy Policy</a></div>
       <div class="pwFooter">Manuals stay on your device. No account required.</div>
     </div>
   </div>
+  <style>
+    .pwPlans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 12px; }
+    .pwPlan { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 14px 12px 12px; border-radius: 14px; border: 2px solid rgba(127,127,127,.35); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    .pwPlan[aria-pressed="true"] { border-color: #1F5FA8; background: rgba(31,95,168,.08); }
+    .pwPlanBadge { position: absolute; top: -9px; right: 10px; font-size: 10px; font-weight: 800; letter-spacing: .06em; color: #fff; background: #1F5FA8; padding: 2px 7px; border-radius: 6px; }
+    .pwPlanName { font-weight: 700; font-size: 15px; }
+    .pwPlanPrice { font-weight: 700; font-size: 17px; }
+    .pwPlanNote { font-size: 12px; opacity: .75; line-height: 1.3; }
+    .pwLegal { font-size: 11px; line-height: 1.4; opacity: .7; margin: 10px 2px 6px; }
+    .pwLinks { font-size: 12px; text-align: center; margin-bottom: 6px; }
+    .pwLinks a { color: #1F5FA8; }
+    #paywallModal { max-height: 92vh; overflow-y: auto; }
+    @media (prefers-color-scheme: dark) { .pwPlan[aria-pressed="true"] { border-color: #6FA8E8; background: rgba(111,168,232,.12); } .pwLinks a { color: #6FA8E8; } .pwPlanBadge { background: #2F6FB8; } }
+  </style>
 
   <script src="systems/systems.js"></script>
   <script type="module" src="./app.js"></script>
