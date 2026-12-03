@@ -260,6 +260,7 @@ footer b { color: var(--ink); }
         <div class="fuelw" aria-live="polite"><div class="hd">MFD · FUEL WINDOW</div>
           <div class="row2"><div class="pp"><span>LH</span><span class="pc" id="pc-l">PUMP</span></div><div class="pp"><span>RH</span><span class="pc" id="pc-r">PUMP</span></div></div>
           <div class="by" id="pump-by"></div></div>
+        <p class="cap">This trainer shows the boost pumps for the engine start only: no pump failures (amber PUMP) and no fuel balancing. That the pumps stop in AUTO once the engine is at ground idle is a model assumption; the POH does not say when the EPECS stops commanding them.</p>
         <p class="cap">FUEL PUMPS (7-12): <b>AUTO</b> is the normal setting. The boost pump then runs only when the EPECS asks for it (engine start and relight, wet motoring, low fuel pressure) or when the FCMU balances the tanks (imbalance above 68 lb, after a 1-minute delay, only with the Engine switch out of OFF). <b>ON</b> runs the pump continuously, and neither the FCMU nor the EPECS can switch it off. Use ON for manual fuel balancing if the automatic system fails: ON on the heavier side until balanced, then back to AUTO.</p>
         <div class="ovctl">
           <button class="btn" id="b-ext" type="button">EXT PWR: OFF</button>
@@ -474,7 +475,7 @@ footer b { color: var(--ink); }
     const running = P.phase === "idle";
     // ITT (Table 7-10-2)
     let ittLvl = 0;
-    if (inStart || P.itt > 900) {
+    if (inStart) { // start rules (Table 7-10-2) only during the start sequence
       if (P.itt > 1000 || P.t9 > 5) ittLvl = 2; else if (P.itt >= 900) ittLvl = 1;
     } else {
       if (P.itt > 900 || P.t85 > 20) ittLvl = 2; else if (P.itt >= 850) ittLvl = 1;
@@ -561,7 +562,7 @@ footer b { color: var(--ink); }
     h += `<text class="g-lab" x="249" y="142" text-anchor="middle">OIL</text>`;
     h += vbar({ x: 212, y0: 100, y1: 176, min: 0, max: 120, val: P.oilT, lvl: 0, side: -1,
       segs: [[15, 105, C.green]], marks: [[110, C.red], [105, C.amber], [15, C.amber]] });
-    h += vbar({ x: 286, y0: 100, y1: 176, min: 0, max: 150, val: P.oilP, lvl: 0, side: 1,
+    h += vbar({ x: 286, y0: 100, y1: 176, min: 50, max: 150, val: P.oilP, lvl: 0, side: 1,
       segs: [[90, 135, C.green]], marks: [[135, C.red], [90, C.amber], [60, C.red]] });
     h += `<text class="g-big" x="226" y="206" text-anchor="end">${Math.round(P.oilT)}</text><text class="g-big" x="306" y="206" text-anchor="end">${Math.round(P.oilP)}</text>`;
     h += `<text class="g-small" x="212" y="222" text-anchor="middle">T °C</text><text class="g-small" x="286" y="222" text-anchor="middle">P PSI</text>`;
