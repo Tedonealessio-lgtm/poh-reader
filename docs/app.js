@@ -1997,6 +1997,7 @@ async function checkSubscription(txId, { announce = false } = {}) {
       const r = await fetch(`${SUBS_URL}/subscription?tx=${encodeURIComponent(txId)}`, { cache: "no-store" });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
+      if (j.status === "unknown") return j; // 1.1.8a: this id is not known to Apple, try the next one
       const wasPro = isPaidUser();
       localStorage.setItem(SUB_TX_KEY, String(txId));
       localStorage.setItem(SUB_CHECKED_KEY, String(Date.now()));
@@ -2025,6 +2026,56 @@ async function checkSubscription(txId, { announce = false } = {}) {
     }
   })();
   return subCheckBusy;
+}
+
+// 1.1.8a: the verified receipt has no .transactions, so read the subscription
+// transactions from StoreKit's local receipts (purchase, restore, launch).
+let subFlow = null;
+function subTxList(extra) {
+  const out = extra ? [extra] : [];
+  try { for (const r of (CdvPurchase.store.localReceipts || [])) for (const t of (r.transactions || [])) out.push(t); } catch (_) {}
+  return out.filter(t => t && (t.products || []).some(p => SUB_IDS.includes(p.id)) && (t.transactionId || t.originalTransactionId))
+    .sort((a, b) => (+b.purchaseDate || 0) - (+a.purchaseDate || 0));
+}
+function announcePro(wasPro, announce) {
+  if (announce && !restoring && !wasPro && isPaidUser()) { window.hidePaywall?.(); alert("Welcome to POH Reader PRO! ✈️"); }
+}
+function checkSubsFromStore({ announce = false, extra = null } = {}) {
+  const list = subTxList(extra);
+  if (!list.length) return null;
+  const wasPro = isPaidUser();
+  // StoreKit may already give the expiry date: use it right away
+  for (const t of list) {
+    const e = +t.expirationDate || 0;
+    if (e > Date.now() && e > subUntil()) { localStorage.setItem(SUB_UNTIL_KEY, String(e)); onEntitlementChanged(); }
+  }
+  announcePro(wasPro, announce);
+  const t = list[0];
+  const ids = [...new Set([t.originalTransactionId, t.transactionId].filter(Boolean).map(String))];
+  const key = ids.join("|");
+  if (subChecked.has(key)) return subFlow;
+  subChecked.add(key);
+  subFlow = (async () => {
+    const before = isPaidUser();
+    let answered = false;
+    for (const id of ids) {
+      while (subCheckBusy) { try { await subCheckBusy; } catch (_) {} await new Promise(r => setTimeout(r, 20)); }
+      const j = await checkSubscription(id);
+      if (j && j.status !== "unknown") { answered = true; break; }
+    }
+    if (!answered) {
+      // Apple could not be asked: StoreKit says purchased, so keep PRO for 48 h and re-check at next launch
+      const until = Date.now() + 48 * 3600 * 1000;
+      if (subUntil() < until) {
+        localStorage.setItem(SUB_UNTIL_KEY, String(until));
+        localStorage.setItem(SUB_TX_KEY, ids[0]);
+        localStorage.setItem(SUB_CHECKED_KEY, "0");
+        onEntitlementChanged();
+      }
+    }
+    announcePro(before, announce);
+  })();
+  return subFlow;
 }
 
 // re-check on launch when the stored period is over (renewed? cancelled?) or once a day
@@ -2094,6 +2145,7 @@ document.addEventListener("deviceready", () => {
   store.when()
     .productUpdated(() => updatePlanPrices())
     .approved(transaction => {
+      checkSubsFromStore({ announce: true, extra: transaction }); // 1.1.8a
       transaction.verify();
     })
     .verified(receipt => {
@@ -2112,19 +2164,11 @@ document.addEventListener("deviceready", () => {
         }
       }
 
-      // 2) subscriptions: ask Apple (via our Worker) whether it is active
-      const subTx = (receipt.transactions || [])
-        .filter(t => (t.products || []).some(p => SUB_IDS.includes(p.id)) && t.transactionId)
-        .sort((a, b) => (+b.purchaseDate || 0) - (+a.purchaseDate || 0))[0];
-      if (subTx) {
-        const key = subTx.transactionId;
-        if (!subChecked.has(key)) {
-          subChecked.add(key);
-          checkSubscription(key, { announce: true });
-        }
-      }
+      // 2) subscriptions: ask Apple (via our Worker) whether it is active (1.1.8a)
+      checkSubsFromStore({ announce: true });
     });
 
+  store.ready(() => checkSubsFromStore()); // 1.1.8a: subscribers are checked at launch too
   store.initialize([Platform.APPLE_APPSTORE]);
 });
 
@@ -2151,12 +2195,15 @@ async function restorePurchases() {
   }
   const { store } = CdvPurchase;
   restoring = true;
+  subChecked.clear(); // 1.1.8a
   try {
   await store.restorePurchases();
+  checkSubsFromStore();
   for (let i = 0; i < 16; i++) {
     if (isPaidUser()) break;
     await new Promise(r => setTimeout(r, 500));
   }
+  if (subFlow) { try { await subFlow; } catch (_) {} }
   if (subCheckBusy) { try { await subCheckBusy; } catch (_) {} }
   if (isPaidUser()) {
     window.hidePaywall?.();
