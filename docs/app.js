@@ -2032,7 +2032,7 @@ async function checkSubscription(txId, { announce = false } = {}) {
 // verified() receives a VerifiedReceipt without .transactions, so the subscription
 // transactions are read from StoreKit's local receipts instead.
 const subFlows = new Map(); // ids key -> Promise<"answered" | "unknown" | "unreachable">
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const subSleep = ms => new Promise(r => setTimeout(r, ms)); // 1.1.8c: own name, the app already has sleep()
 function isSubTx(t) { return !!t && (t.products || []).some(p => SUB_IDS.includes(p.id)) && !!(t.transactionId || t.originalTransactionId); }
 function subTxList(extra) {
   const out = isSubTx(extra) ? [extra] : [];
@@ -2051,7 +2051,7 @@ function checkSubIds(ids, force = false) {
   const p = (async () => {
     let res = "unreachable";
     for (const id of ids) {
-      while (subCheckBusy) { try { await subCheckBusy; } catch (_) {} await sleep(20); }
+      while (subCheckBusy) { try { await subCheckBusy; } catch (_) {} await subSleep(20); }
       const j = await checkSubscription(id);
       if (!j) continue;                                   // network / server error
       if (j.status === "unknown") { res = "unknown"; continue; }
@@ -2208,7 +2208,7 @@ async function restorePurchases() {
   try {
   const err = await store.restorePurchases(); // 1.1.8b: returns an error, does not throw
   const subRes = await runSubCheck({ force: true });
-  for (let i = 0; i < 16 && !isPaidUser(); i++) await sleep(500); // lifetime arrives through verified()
+  for (let i = 0; i < 16 && !isPaidUser(); i++) await subSleep(500); // lifetime arrives through verified()
   if (isPaidUser()) {
     window.hidePaywall?.();
     enablePdfDependentControls(true);
